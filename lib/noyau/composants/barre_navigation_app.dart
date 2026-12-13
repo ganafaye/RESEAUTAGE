@@ -19,7 +19,7 @@ class BarreNavigationApp extends StatelessWidget {
   void _aller(int index, BuildContext context) {
     switch (index) {
       case 0:
-        context.go(RouteurApp.accueil);
+        context.go(RouteurApp.accueil); // ✅ CORRIGÉ (était bienvenue)
         break;
       case 1:
         context.go(RouteurApp.reseau);

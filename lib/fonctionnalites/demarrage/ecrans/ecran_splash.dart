@@ -22,7 +22,8 @@ class _EcranSplashState extends State<EcranSplash> {
     super.initState();
     _timer = Timer(const Duration(milliseconds: 1600), () {
       if (!mounted) return;
-      context.go(RouteurApp.accueil);
+      // ✅ CORRIGÉ : redirige vers Bienvenue (début de l'onboarding)
+      context.go(RouteurApp.bienvenue);
     });
   }
 
