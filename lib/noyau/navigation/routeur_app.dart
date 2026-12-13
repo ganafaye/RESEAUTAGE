@@ -13,6 +13,8 @@ import '../../fonctionnalites/accueil/ecrans/ecran_accueil.dart';
 import '../../fonctionnalites/contacts/ecrans/ecran_mon_reseau.dart';
 import '../../fonctionnalites/contacts/ecrans/ecran_ajout_contact.dart';
 import '../../fonctionnalites/contacts/ecrans/ecran_detail_contact.dart';
+import '../../fonctionnalites/rencontres/ecrans/ecran_rencontres.dart'; // ✨ Ajouté
+import '../../fonctionnalites/rencontres/ecrans/ecran_nouvelle_rencontre.dart'; // ✨ Ajouté
 import '../../fonctionnalites/scanner/ecrans/ecran_scanner.dart';
 import '../../fonctionnalites/agenda/ecrans/ecran_agenda.dart';
 import '../../fonctionnalites/profil/ecrans/ecran_profil.dart';
@@ -36,15 +38,18 @@ class RouteurApp {
   // Chemins principaux (Shell)
   static const String accueil = '/accueil';
   static const String reseau = '/reseau';
-  static const String ajoutContact = '/contact/nouveau'; // ✨ "nouveau" pour éviter le conflit
-  static const String detailContact = '/contact'; // Base de la route dynamique
+  static const String ajoutContact = '/contact/nouveau';
+  static const String detailContact = '/contact';
   static const String scanner = '/scanner';
   static const String agenda = '/agenda';
   static const String profil = '/profil';
 
+  // Rencontres
+  static const String rencontres = '/rencontres';
+  static const String nouvelleRencontre = '/rencontre/nouvelle'; // ✨ Ajouté
+
   // Chemins temporaires (modules à venir)
   static const String recherche = '/recherche';
-  static const String rencontres = '/rencontres';
   static const String suivis = '/suivis';
 
   static final GoRouter routeur = GoRouter(
@@ -116,12 +121,10 @@ class RouteurApp {
             path: reseau,
             builder: (_, __) => const EcranMonReseau(),
           ),
-          // ⚠️ L'ajout doit être déclaré AVANT la route dynamique
           GoRoute(
             path: ajoutContact,
             builder: (_, __) => const EcranAjoutContact(),
           ),
-          // Route dynamique : /contact/:id
           GoRoute(
             path: '$detailContact/:id',
             builder: (context, state) {
@@ -142,16 +145,21 @@ class RouteurApp {
             builder: (_, __) => const EcranProfil(),
           ),
 
-          // --- ROUTES TEMPORAIRES (en attendant les modules 6, 8, 9) ---
+          // --- MODULE 6 : RENCONTRES ---
+          GoRoute(
+            path: rencontres,
+            builder: (_, __) => const EcranRencontres(), // ✨ Route réelle
+          ),
+          GoRoute(
+            path: nouvelleRencontre,
+            builder: (_, __) => const EcranNouvelleRencontre(), // ✨ Nouvelle route
+          ),
+
+          // --- ROUTES TEMPORAIRES (en attendant les modules 8, 9) ---
           GoRoute(
             path: recherche,
             builder: (_, __) =>
                 const Scaffold(body: Center(child: Text('Recherche — Module 9'))),
-          ),
-          GoRoute(
-            path: rencontres,
-            builder: (_, __) =>
-                const Scaffold(body: Center(child: Text('Rencontres — Module 6'))),
           ),
           GoRoute(
             path: suivis,
