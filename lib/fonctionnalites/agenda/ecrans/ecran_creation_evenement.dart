@@ -1,0 +1,235 @@
+import 'package:drift/drift.dart' as drift;
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+
+import '../../../noyau/navigation/routeur_app.dart';
+import '../../../donnees/base_donnees.dart'; // ✨ AJOUT : pour EvenementsCompanion
+import '../../../noyau/theme/couleurs_app.dart';
+import '../../../noyau/theme/espacements_app.dart';
+import '../../../noyau/theme/typographie_app.dart';
+import '../../../services/service_notifications.dart';
+import '../controleurs/controleur_agenda.dart';
+
+class EcranCreationEvenement extends ConsumerStatefulWidget {
+  const EcranCreationEvenement({super.key});
+
+  @override
+  ConsumerState<EcranCreationEvenement> createState() =>
+      _EcranCreationEvenementState();
+}
+
+class _EcranCreationEvenementState
+    extends ConsumerState<EcranCreationEvenement> {
+  final _titreCtrl = TextEditingController();
+  final _lieuCtrl = TextEditingController();
+  final _descCtrl = TextEditingController();
+  
+  DateTime _dateDebut = DateTime.now().add(const Duration(days: 1));
+  DateTime _dateFin = DateTime.now().add(const Duration(days: 1, hours: 2));
+  String _categorie = 'Professionnel';
+  bool _chargement = false;
+
+  @override
+  void dispose() {
+    _titreCtrl.dispose();
+    _lieuCtrl.dispose();
+    _descCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _choisirDate(bool estDebut) async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: estDebut ? _dateDebut : _dateFin,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2030),
+    );
+    if (date == null) return;
+
+    final heure = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(estDebut ? _dateDebut : _dateFin),
+    );
+    if (heure == null) return;
+
+    final nouvelleDate = DateTime(date.year, date.month, date.day, heure.hour, heure.minute);
+    setState(() {
+      if (estDebut) {
+        _dateDebut = nouvelleDate;
+        if (_dateFin.isBefore(_dateDebut)) _dateFin = _dateDebut.add(const Duration(hours: 2));
+      } else {
+        _dateFin = nouvelleDate;
+      }
+    });
+  }
+
+  Future<void> _enregistrer() async {
+    if (_titreCtrl.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Le titre est obligatoire')));
+      return;
+    }
+    if (_dateFin.isBefore(_dateDebut)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('La date de fin doit être après le début')));
+      return;
+    }
+
+    setState(() => _chargement = true);
+
+    final depot = ref.read(depotEvenementProvider);
+    final multiJours = _dateDebut.day != _dateFin.day;
+
+    // 1. Enregistrement en base
+    final id = await depot.ajouterEvenement(EvenementsCompanion.insert(
+      titre: _titreCtrl.text.trim(),
+      dateDebut: _dateDebut,
+      dateFin: _dateFin,
+      lieu: drift.Value(_lieuCtrl.text.trim()),
+      description: drift.Value(_descCtrl.text.trim()),
+      categorie: drift.Value(_categorie),
+      multiJours: drift.Value(multiJours),
+    ));
+
+    // 2. Programmation du rappel (1 heure avant)
+    final rappelDate = _dateDebut.subtract(const Duration(hours: 1));
+    if (rappelDate.isAfter(DateTime.now())) {
+      await ServiceNotifications.instance.planifier(
+        id: id,
+        titre: 'Rappel : ${_titreCtrl.text.trim()}',
+        corps: 'Votre événement commence dans 1 heure à ${_lieuCtrl.text.trim()}.',
+        quand: rappelDate,
+      );
+    }
+
+    if (mounted) context.go(RouteurApp.agenda);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: CouleursApp.surface,
+      appBar: AppBar(
+        leading: IconButton(icon: const Icon(Icons.close), onPressed: () => context.go(RouteurApp.agenda)),
+        title: const Text('Nouvel événement'),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(EspacementsApp.pageMargin),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _section('1. Informations', [
+              _champ('Titre de l\'événement *', 'Ex. SIPEN 2026', _titreCtrl),
+              const SizedBox(height: 12),
+              _champ('Lieu', 'Ex. CICAD, Dakar', _lieuCtrl),
+              const SizedBox(height: 12),
+              _champ('Description', 'Détails de l\'événement...', _descCtrl, maxLines: 3),
+            ]),
+            _section('2. Catégorie', [
+              Wrap(
+                spacing: 8,
+                children: ['Professionnel', 'Académique', 'Personnel'].map((cat) {
+                  final actif = _categorie == cat;
+                  return ChoiceChip(
+                    label: Text(cat),
+                    selected: actif,
+                    onSelected: (val) => setState(() => _categorie = cat),
+                    selectedColor: CouleursApp.vertElectrique,
+                    backgroundColor: CouleursApp.surfaceCard,
+                    labelStyle: TypographieApp.labelSm(actif ? CouleursApp.bleuNuit : CouleursApp.muted),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(EspacementsApp.rFull)),
+                  );
+                }).toList(),
+              )
+            ]),
+            _section('3. Dates', [
+              _boutonDate('Début', _dateDebut, () => _choisirDate(true)),
+              const SizedBox(height: 12),
+              _boutonDate('Fin', _dateFin, () => _choisirDate(false)),
+            ]),
+            const SizedBox(height: 24),
+            SizedBox(
+              height: 52,
+              child: ElevatedButton(
+                onPressed: _chargement ? null : _enregistrer,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: CouleursApp.accent,
+                  foregroundColor: CouleursApp.onAccent,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(EspacementsApp.rSm),
+                    side: const BorderSide(color: CouleursApp.bleuNuit, width: 1.5),
+                  ),
+                ),
+                child: _chargement 
+                    ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: CouleursApp.bleuNuit))
+                    : Text('Créer l\'événement', style: TypographieApp.labelLg(CouleursApp.onAccent).copyWith(fontWeight: FontWeight.w700)),
+              ),
+            ),
+            const SizedBox(height: 40),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _section(String titre, List<Widget> children) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: CouleursApp.surfaceCard,
+        borderRadius: BorderRadius.circular(EspacementsApp.rMd),
+        border: Border.all(color: CouleursApp.outline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(titre, style: TypographieApp.titleMd(CouleursApp.bleuNuit).copyWith(fontSize: 14)),
+          const SizedBox(height: 12),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  Widget _champ(String label, String hint, TextEditingController controller, {int maxLines = 1}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: TypographieApp.labelSm(CouleursApp.muted).copyWith(fontSize: 10)),
+        const SizedBox(height: 4),
+        TextField(
+          controller: controller,
+          maxLines: maxLines,
+          style: TypographieApp.bodyMd(CouleursApp.bleuNuit),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: TypographieApp.bodyMd(CouleursApp.grisBleute),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: CouleursApp.outline)),
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: CouleursApp.outline)),
+            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: CouleursApp.bleuNuit)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _boutonDate(String label, DateTime date, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: CouleursApp.surfaceSubtle, borderRadius: BorderRadius.circular(8), border: Border.all(color: CouleursApp.outline)),
+        child: Row(
+          children: [
+            Text('$label : ', style: TypographieApp.labelSm(CouleursApp.muted)),
+            Text(DateFormat('dd MMM yyyy · HH:mm', 'fr_FR').format(date), style: TypographieApp.bodyMd(CouleursApp.bleuNuit)),
+            const Spacer(),
+            const Icon(Icons.edit, size: 14, color: CouleursApp.muted),
+          ],
+        ),
+      ),
+    );
+  }
+}

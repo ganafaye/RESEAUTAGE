@@ -297,7 +297,7 @@ class _EcranProfilQrState extends ConsumerState<EcranProfilQr> {
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(EspacementsApp.rSm),
-                    side: BorderSide(color: CouleursApp.bleuNuit, width: 1.5),
+                    side: const BorderSide(color: CouleursApp.bleuNuit, width: 1.5),
                   ),
                 ),
               ),
@@ -314,7 +314,7 @@ class _EcranProfilQrState extends ConsumerState<EcranProfilQr> {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: CouleursApp.bleuNuit,
                   backgroundColor: CouleursApp.surfaceCard,
-                  side: BorderSide(color: CouleursApp.bleuNuit, width: 1.5),
+                  side: const BorderSide(color: CouleursApp.bleuNuit, width: 1.5),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(EspacementsApp.rSm),
                   ),

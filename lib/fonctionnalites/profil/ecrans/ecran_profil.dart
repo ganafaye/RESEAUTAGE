@@ -205,7 +205,7 @@ class EcranProfil extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(EspacementsApp.rXs),
-                  side: BorderSide(color: CouleursApp.bleuNuit, width: 1.5),
+                  side: const BorderSide(color: CouleursApp.bleuNuit, width: 1.5),
                 ),
               ),
               child: Row(

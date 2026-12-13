@@ -13,13 +13,16 @@ import '../../fonctionnalites/accueil/ecrans/ecran_accueil.dart';
 import '../../fonctionnalites/contacts/ecrans/ecran_mon_reseau.dart';
 import '../../fonctionnalites/contacts/ecrans/ecran_ajout_contact.dart';
 import '../../fonctionnalites/contacts/ecrans/ecran_detail_contact.dart';
-import '../../fonctionnalites/rencontres/ecrans/ecran_rencontres.dart'; // ✨ Ajouté
-import '../../fonctionnalites/rencontres/ecrans/ecran_nouvelle_rencontre.dart'; // ✨ Ajouté
+import '../../fonctionnalites/rencontres/ecrans/ecran_rencontres.dart';
+import '../../fonctionnalites/rencontres/ecrans/ecran_nouvelle_rencontre.dart';
 import '../../fonctionnalites/scanner/ecrans/ecran_scanner.dart';
 import '../../fonctionnalites/agenda/ecrans/ecran_agenda.dart';
+import '../../fonctionnalites/agenda/ecrans/ecran_creation_evenement.dart';
+import '../../fonctionnalites/agenda/ecrans/ecran_detail_evenement.dart';
 import '../../fonctionnalites/profil/ecrans/ecran_profil.dart';
 import '../../fonctionnalites/profil/ecrans/ecran_profil_qr.dart';
 import '../composants/barre_navigation_app.dart';
+import '../../fonctionnalites/suivis/ecrans/ecran_suivis.dart';
 
 class RouteurApp {
   RouteurApp._();
@@ -42,11 +45,13 @@ class RouteurApp {
   static const String detailContact = '/contact';
   static const String scanner = '/scanner';
   static const String agenda = '/agenda';
+  static const String agendaNouveau = '/agenda/nouveau'; // ✨ AJOUTÉ
+  static const String agendaDetail = '/agenda'; // ✨ Base pour /agenda/:id
   static const String profil = '/profil';
 
   // Rencontres
   static const String rencontres = '/rencontres';
-  static const String nouvelleRencontre = '/rencontre/nouvelle'; // ✨ Ajouté
+  static const String nouvelleRencontre = '/rencontre/nouvelle';
 
   // Chemins temporaires (modules à venir)
   static const String recherche = '/recherche';
@@ -108,6 +113,11 @@ class RouteurApp {
         path: profilQr,
         builder: (_, __) => const EcranProfilQr(),
       ),
+      // ✨ MODULE 8 — Suivis
+      GoRoute(
+        path: suivis,
+        builder: (_, __) => const EcranSuivis(),
+      ),
 
       // Shell avec bottom nav
       ShellRoute(
@@ -140,26 +150,38 @@ class RouteurApp {
             path: agenda,
             builder: (_, __) => const EcranAgenda(),
           ),
+          // ✨ MODULE 7 — Agenda : création et détail
+          GoRoute(
+            path: agendaNouveau,
+            builder: (_, __) => const EcranCreationEvenement(),
+          ),
+          GoRoute(
+            path: '$agendaDetail/:id',
+            builder: (context, state) {
+              final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
+              return EcranDetailEvenement(evenementId: id);
+            },
+          ),
           GoRoute(
             path: profil,
             builder: (_, __) => const EcranProfil(),
           ),
 
-          // --- MODULE 6 : RENCONTRES ---
+          // MODULE 6 — Rencontres
           GoRoute(
             path: rencontres,
-            builder: (_, __) => const EcranRencontres(), // ✨ Route réelle
+            builder: (_, __) => const EcranRencontres(),
           ),
           GoRoute(
             path: nouvelleRencontre,
-            builder: (_, __) => const EcranNouvelleRencontre(), // ✨ Nouvelle route
+            builder: (_, __) => const EcranNouvelleRencontre(),
           ),
 
-          // --- ROUTES TEMPORAIRES (en attendant les modules 8, 9) ---
+          // --- ROUTES TEMPORAIRES (Modules 8 et 9) ---
           GoRoute(
             path: recherche,
-            builder: (_, __) =>
-                const Scaffold(body: Center(child: Text('Recherche — Module 9'))),
+            builder: (_, __) => const Scaffold(
+                body: Center(child: Text('Recherche — Module 9'))),
           ),
           GoRoute(
             path: suivis,

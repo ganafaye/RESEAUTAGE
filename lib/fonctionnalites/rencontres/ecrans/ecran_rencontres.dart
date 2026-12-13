@@ -90,7 +90,7 @@ class EcranRencontres extends ConsumerWidget {
                   backgroundColor: CouleursApp.accentSoft,
                   foregroundColor: CouleursApp.onAccentSoft,
                   elevation: 0,
-                  side: BorderSide(color: CouleursApp.vertElectrique, width: 1),
+                  side: const BorderSide(color: CouleursApp.vertElectrique, width: 1),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(EspacementsApp.rXs)),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
                   minimumSize: const Size(0, 32),
