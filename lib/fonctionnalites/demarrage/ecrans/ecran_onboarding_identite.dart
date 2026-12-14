@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../noyau/navigation/routeur_app.dart';
+import '../../../noyau/services/preferences_app.dart';
 import '../../../noyau/theme/couleurs_app.dart';
 import '../../../noyau/theme/espacements_app.dart';
 import '../../../noyau/theme/typographie_app.dart';
 
-class EcranOnboardingIdentite extends StatelessWidget {
+class EcranOnboardingIdentite extends ConsumerWidget {
   const EcranOnboardingIdentite({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       backgroundColor: CouleursApp.surface,
       body: SafeArea(
@@ -21,7 +24,7 @@ class EcranOnboardingIdentite extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _enTete(context),
+              _enTete(context, ref),
               Expanded(
                 child: Center(
                   child: SingleChildScrollView(
@@ -50,7 +53,7 @@ class EcranOnboardingIdentite extends StatelessWidget {
   // ───────────────────────────────────────────────
   // EN-TÊTE : retour + progression + compteur + ignorer
   // ───────────────────────────────────────────────
-  Widget _enTete(BuildContext context) {
+  Widget _enTete(BuildContext context, WidgetRef ref) {
     return Row(
       children: [
         _boutonRetour(context),
@@ -73,7 +76,11 @@ class EcranOnboardingIdentite extends StatelessWidget {
         ),
         const SizedBox(width: 12),
         TextButton(
-          onPressed: () => context.go(RouteurApp.accueil),
+          onPressed: () async {
+            // ✨ Marquer l'onboarding comme vu avant de rediriger
+            await ref.read(preferencesAppProvider).marquerOnboardingVu();
+            if (context.mounted) context.go(RouteurApp.accueil);
+          },
           style: TextButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
             minimumSize: Size.zero,
@@ -168,7 +175,8 @@ class EcranOnboardingIdentite extends StatelessWidget {
               width: double.infinity,
               height: 52,
               child: ElevatedButton(
-                onPressed: () => context.go(RouteurApp.onboardingReseau), // TODO : /onboarding-reseau au prochain écran
+                onPressed: () =>
+                    context.go(RouteurApp.onboardingReseau),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: CouleursApp.accent,
                   foregroundColor: CouleursApp.onAccent,
@@ -177,7 +185,8 @@ class EcranOnboardingIdentite extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(EspacementsApp.rSm),
-                    side: const BorderSide(color: CouleursApp.bleuNuit, width: 2),
+                    side: const BorderSide(
+                        color: CouleursApp.bleuNuit, width: 2),
                   ),
                 ),
                 child: Row(
@@ -323,14 +332,18 @@ class _CarteProfilDemo extends StatelessWidget {
       spacing: 6,
       runSpacing: 6,
       children: [
-        _puce('Flutter', fond: CouleursApp.accentSoft, bordure: CouleursApp.bleuNuit),
-        _puce('Python · IA', fond: CouleursApp.surfaceSubtle, bordure: CouleursApp.outline),
-        _puce('Systèmes d\'info', fond: CouleursApp.surfaceSubtle, bordure: CouleursApp.outline),
+        _puce('Flutter',
+            fond: CouleursApp.accentSoft, bordure: CouleursApp.bleuNuit),
+        _puce('Python · IA',
+            fond: CouleursApp.surfaceSubtle, bordure: CouleursApp.outline),
+        _puce('Systèmes d\'info',
+            fond: CouleursApp.surfaceSubtle, bordure: CouleursApp.outline),
       ],
     );
   }
 
-  Widget _puce(String texte, {required Color fond, required Color bordure}) {
+  Widget _puce(String texte,
+      {required Color fond, required Color bordure}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -374,7 +387,8 @@ class _CarteProfilDemo extends StatelessWidget {
       alignment: Alignment.center,
       child: Text(
         texte,
-        style: TypographieApp.labelSm(CouleursApp.bleuNuit).copyWith(fontSize: 11),
+        style: TypographieApp.labelSm(CouleursApp.bleuNuit)
+            .copyWith(fontSize: 11),
       ),
     );
   }

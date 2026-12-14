@@ -4,9 +4,19 @@ import '../navigation/routeur_app.dart';
 import '../theme/couleurs_app.dart';
 import '../theme/typographie_app.dart';
 
-class BarreNavigationApp extends StatelessWidget {
+class BarreNavigationApp extends StatefulWidget {
   final Widget enfant;
   const BarreNavigationApp({super.key, required this.enfant});
+
+  @override
+  State<BarreNavigationApp> createState() => _BarreNavigationAppState();
+}
+
+class _BarreNavigationAppState extends State<BarreNavigationApp> {
+  bool _barVisible = true;
+
+  /// Seuil de vitesse pour considérer un swipe (pixels/seconde)
+  static const double _seuilVitesse = 200;
 
   int _indexPour(String location) {
     if (location.startsWith(RouteurApp.reseau)) return 1;
@@ -19,7 +29,7 @@ class BarreNavigationApp extends StatelessWidget {
   void _aller(int index, BuildContext context) {
     switch (index) {
       case 0:
-        context.go(RouteurApp.accueil); // ✅ CORRIGÉ (était bienvenue)
+        context.go(RouteurApp.accueil);
         break;
       case 1:
         context.go(RouteurApp.reseau);
@@ -36,6 +46,10 @@ class BarreNavigationApp extends StatelessWidget {
     }
   }
 
+  void _toggleBar() {
+    setState(() => _barVisible = !_barVisible);
+  }
+
   @override
   Widget build(BuildContext context) {
     final location = GoRouterState.of(context).uri.toString();
@@ -43,68 +57,158 @@ class BarreNavigationApp extends StatelessWidget {
 
     return Scaffold(
       extendBody: true,
-      body: enfant,
+      body: widget.enfant,
       bottomNavigationBar: SafeArea(
         top: false,
         minimum: const EdgeInsets.only(bottom: 4),
-        child: Padding(
-          padding: const EdgeInsets.only(
-            left: 16,
-            right: 16,
-            bottom: 12,
-            top: 28,
-          ),
-          child: SizedBox(
-            height: 64,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                // Barre principale (pill blanche + ombre dure)
-                Positioned.fill(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: CouleursApp.blanc,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: CouleursApp.bleuNuit, width: 2),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: CouleursApp.bleuNuit,
-                          offset: Offset(4, 4),
-                          blurRadius: 0,
-                          spreadRadius: 0,
-                        ),
-                      ],
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Row(
-                      children: [
-                        _onglet(0, 'Accueil', Icons.home, index, context),
-                        _onglet(1, 'Réseau', Icons.people, index, context),
-                        _ongletScanner(context),
-                        _onglet(3, 'Agenda', Icons.calendar_month, index, context),
-                        _onglet(4, 'Profil', Icons.person, index, context),
-                      ],
-                    ),
-                  ),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+          height: _barVisible ? 104 : 56,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              // ─────────────────────────────────
+              // BARRE ANIMÉE + SWIPE DOWN
+              // ─────────────────────────────────
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutCubic,
+                left: 0,
+                right: 0,
+                bottom: _barVisible ? 0 : -108,
+                child: GestureDetector(
+                  // ✨ Swipe down sur la barre → la masque
+                  onVerticalDragEnd: (details) {
+                    final velocity = details.primaryVelocity ?? 0;
+                    if (velocity > _seuilVitesse && _barVisible) {
+                      _toggleBar();
+                    }
+                  },
+                  behavior: HitTestBehavior.opaque,
+                  child: _buildBar(context, index),
                 ),
-                // Bouton Scanner flottant
-                Positioned(
-                  top: -28,
-                  left: 0,
-                  right: 0,
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: _boutonScanner(context),
-                  ),
-                ),
-              ],
-            ),
+              ),
+
+              // ─────────────────────────────────
+              // CHEVRON TOGGLE + SWIPE UP
+              // ─────────────────────────────────
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutCubic,
+                bottom: _barVisible ? 76 : 12,
+                right: 12,
+                child: _chevronToggle(),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
+  // ───────────────────────────────────────────────
+  // BARRE PRINCIPALE
+  // ───────────────────────────────────────────────
+  Widget _buildBar(BuildContext context, int index) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 16, right: 16, bottom: 12, top: 28),
+      child: SizedBox(
+        height: 64,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            // Pill blanche
+            Positioned.fill(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: CouleursApp.blanc,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: CouleursApp.bleuNuit, width: 2),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: CouleursApp.bleuNuit,
+                      offset: Offset(4, 4),
+                      blurRadius: 0,
+                      spreadRadius: 0,
+                    ),
+                  ],
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  children: [
+                    _onglet(0, 'Accueil', Icons.home, index, context),
+                    _onglet(1, 'Réseau', Icons.people, index, context),
+                    _ongletScanner(context),
+                    _onglet(3, 'Agenda', Icons.calendar_month, index, context),
+                    _onglet(4, 'Profil', Icons.person, index, context),
+                  ],
+                ),
+              ),
+            ),
+            // Bouton Scanner flottant
+            Positioned(
+              top: -28,
+              left: 0,
+              right: 0,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: _boutonScanner(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ───────────────────────────────────────────────
+  // CHEVRON TOGGLE (avec Tap + Swipe vertical)
+  // ───────────────────────────────────────────────
+  Widget _chevronToggle() {
+    return GestureDetector(
+      // Tap = toggle simple
+      onTap: _toggleBar,
+      // Swipe vertical = direction naturelle du chevron
+      onVerticalDragEnd: (details) {
+        final velocity = details.primaryVelocity ?? 0;
+        if (velocity > _seuilVitesse && _barVisible) {
+          // Swipe down sur le chevron (barre visible) → masquer
+          _toggleBar();
+        } else if (velocity < -_seuilVitesse && !_barVisible) {
+          // Swipe up sur le chevron (barre masquée) → révéler
+          _toggleBar();
+        }
+      },
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(
+          color: CouleursApp.bleuNuit,
+          shape: BoxShape.circle,
+          border: Border.all(color: CouleursApp.ivoire, width: 1.5),
+          boxShadow: const [
+            BoxShadow(
+              color: CouleursApp.bleuNuit,
+              offset: Offset(2, 2),
+              blurRadius: 0,
+              spreadRadius: 0,
+            ),
+          ],
+        ),
+        child: Icon(
+          _barVisible ? Icons.keyboard_arrow_down : Icons.keyboard_arrow_up,
+          size: 18,
+          color: CouleursApp.ivoire,
+        ),
+      ),
+    );
+  }
+
+  // ───────────────────────────────────────────────
+  // ONGLETS
+  // ───────────────────────────────────────────────
   Widget _onglet(
     int i,
     String libelle,
@@ -136,7 +240,6 @@ class BarreNavigationApp extends StatelessWidget {
     );
   }
 
-  /// Onglet Scanner : réserve juste la place du label sous le bouton flottant.
   Widget _ongletScanner(BuildContext context) {
     return Expanded(
       child: GestureDetector(

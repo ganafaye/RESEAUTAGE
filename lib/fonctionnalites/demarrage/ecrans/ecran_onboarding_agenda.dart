@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../noyau/navigation/routeur_app.dart';
+import '../../../noyau/services/preferences_app.dart';
 import '../../../noyau/theme/couleurs_app.dart';
 import '../../../noyau/theme/espacements_app.dart';
 import '../../../noyau/theme/typographie_app.dart';
 
-class EcranOnboardingAgenda extends StatelessWidget {
+class EcranOnboardingAgenda extends ConsumerWidget {
   const EcranOnboardingAgenda({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       backgroundColor: CouleursApp.surface,
       body: SafeArea(
@@ -21,7 +24,7 @@ class EcranOnboardingAgenda extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _enTete(context),
+              _enTete(context, ref),
               Expanded(
                 child: Center(
                   child: SingleChildScrollView(
@@ -50,7 +53,7 @@ class EcranOnboardingAgenda extends StatelessWidget {
   // ───────────────────────────────────────────────
   // EN-TÊTE : progression (3/3) + compteur + ignorer
   // ───────────────────────────────────────────────
-  Widget _enTete(BuildContext context) {
+  Widget _enTete(BuildContext context, WidgetRef ref) {
     return Row(
       children: [
         Expanded(
@@ -68,7 +71,11 @@ class EcranOnboardingAgenda extends StatelessWidget {
         Text('3/3', style: TypographieApp.monoSm(CouleursApp.muted)),
         const SizedBox(width: 12),
         TextButton(
-          onPressed: () => context.go(RouteurApp.accueil),
+          onPressed: () async {
+            // ✨ Marquer l'onboarding comme vu avant de rediriger
+            await ref.read(preferencesAppProvider).marquerOnboardingVu();
+            if (context.mounted) context.go(RouteurApp.accueil);
+          },
           style: TextButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
             minimumSize: Size.zero,
@@ -116,7 +123,7 @@ class EcranOnboardingAgenda extends StatelessWidget {
   }
 
   // ───────────────────────────────────────────────
-  // ACTIONS : Retour (1/3) + Continuer (2/3)
+  // ACTIONS : Retour + Continuer
   // ───────────────────────────────────────────────
   Widget _actions(BuildContext context) {
     return Padding(
@@ -173,7 +180,7 @@ class EcranOnboardingAgenda extends StatelessWidget {
       child: SizedBox(
         height: 52,
         child: ElevatedButton(
-          onPressed: () => context.go(RouteurApp.onboardingCommencer), // TODO : /onboarding-commencer
+          onPressed: () => context.go(RouteurApp.onboardingCommencer),
           style: ElevatedButton.styleFrom(
             backgroundColor: CouleursApp.accent,
             foregroundColor: CouleursApp.onAccent,
@@ -367,7 +374,8 @@ class _CarteAgendaDemo extends StatelessWidget {
               const Spacer(),
               Text(
                 date,
-                style: TypographieApp.monoSm(dateCouleur).copyWith(fontSize: 10),
+                style:
+                    TypographieApp.monoSm(dateCouleur).copyWith(fontSize: 10),
               ),
             ],
           ),

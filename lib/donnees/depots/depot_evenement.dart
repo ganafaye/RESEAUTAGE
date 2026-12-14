@@ -1,9 +1,20 @@
 import 'package:drift/drift.dart';
 import '../base_donnees.dart';
 
+/// Objet composite pour lier un rappel à son événement.
+class RappelAvecEvenement {
+  final Rappel rappel;
+  final Evenement evenement;
+  RappelAvecEvenement(this.rappel, this.evenement);
+}
+
 class DepotEvenement {
   final BaseDonnees _base;
   DepotEvenement(this._base);
+
+  // ───────────────────────────────────────────────
+  // CRUD ÉVÉNEMENTS
+  // ───────────────────────────────────────────────
 
   /// Stream de tous les événements triés par date de début.
   Stream<List<Evenement>> ecouterEvenements() {
@@ -55,5 +66,52 @@ class DepotEvenement {
   /// Supprime un événement (sans toucher aux rencontres liées, cf. RG21).
   Future<void> supprimerEvenement(int id) {
     return (_base.delete(_base.evenements)..where((t) => t.id.equals(id))).go();
+  }
+
+  // ───────────────────────────────────────────────
+  // CRUD RAPPELS
+  // ───────────────────────────────────────────────
+
+  /// Stream de TOUS les rappels avec leur événement associé.
+  /// ⚠️ Pas de filtre date côté SQL : le filtrage "futur" se fait côté client
+  /// pour que le stream se déclenche bien à chaque insertion.
+  Stream<List<RappelAvecEvenement>> ecouterRappels() {
+    final query = _base.select(_base.rappels).join([
+      innerJoin(_base.evenements,
+          _base.evenements.id.equalsExp(_base.rappels.evenementId)),
+    ])..orderBy([OrderingTerm.asc(_base.rappels.planifieA)]);
+
+    return query.watch().map((rows) {
+      return rows.map((row) {
+        return RappelAvecEvenement(
+          row.readTable(_base.rappels),
+          row.readTable(_base.evenements),
+        );
+      }).toList();
+    });
+  }
+
+  /// Stream de tous les rappels d'un événement donné.
+  Stream<List<Rappel>> ecouterRappelsEvenement(int evenementId) {
+    return (_base.select(_base.rappels)
+          ..where((t) => t.evenementId.equals(evenementId))
+          ..orderBy([(t) => OrderingTerm.asc(t.planifieA)]))
+        .watch();
+  }
+
+  /// Ajoute un rappel.
+  Future<int> ajouterRappel(RappelsCompanion rappel) {
+    return _base.into(_base.rappels).insert(rappel);
+  }
+
+  /// Supprime un rappel.
+  Future<void> supprimerRappel(int id) {
+    return (_base.delete(_base.rappels)..where((t) => t.id.equals(id))).go();
+  }
+
+  /// Marque un rappel comme fait.
+  Future<void> marquerRappelFait(int id) {
+    return (_base.update(_base.rappels)..where((t) => t.id.equals(id)))
+        .write(RappelsCompanion(fait: Value(true)));
   }
 }

@@ -1,26 +1,30 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../noyau/composants/avatar_cercle.dart';
 import '../../../noyau/composants/bouton_principal.dart';
 import '../../../noyau/navigation/routeur_app.dart';
+import '../../../noyau/services/preferences_app.dart';
 import '../../../noyau/theme/couleurs_app.dart';
 import '../../../noyau/theme/espacements_app.dart';
 import '../../../noyau/theme/typographie_app.dart';
 
-class EcranBienvenue extends StatelessWidget {
+class EcranBienvenue extends ConsumerWidget {
   const EcranBienvenue({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       backgroundColor: CouleursApp.surface,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: EspacementsApp.pageMargin),
+          padding: const EdgeInsets.symmetric(
+              horizontal: EspacementsApp.pageMargin),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _enTete(context),
+              _enTete(context, ref),
               const Spacer(flex: 2),
               const _CarteReseau(),
               const Spacer(flex: 3),
@@ -41,7 +45,7 @@ class EcranBienvenue extends StatelessWidget {
     );
   }
 
-  Widget _enTete(BuildContext context) {
+  Widget _enTete(BuildContext context, WidgetRef ref) {
     return Padding(
       padding: const EdgeInsets.only(top: EspacementsApp.gutterLg),
       child: Row(
@@ -71,7 +75,11 @@ class EcranBienvenue extends StatelessWidget {
           ),
           const Spacer(),
           TextButton(
-            onPressed: () => context.go(RouteurApp.accueil),
+            onPressed: () async {
+              // ✨ Marquer l'onboarding comme vu avant de rediriger
+              await ref.read(preferencesAppProvider).marquerOnboardingVu();
+              if (context.mounted) context.go(RouteurApp.accueil);
+            },
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               minimumSize: Size.zero,
@@ -224,7 +232,8 @@ class _AvatarItem extends StatelessWidget {
           decoration: actif
               ? BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(color: CouleursApp.vertElectrique, width: 2),
+                  border: Border.all(
+                      color: CouleursApp.vertElectrique, width: 2),
                 )
               : null,
           child: AvatarCercle(

@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../noyau/navigation/routeur_app.dart';
+import '../../../noyau/services/preferences_app.dart';
 import '../../../noyau/theme/couleurs_app.dart';
 import '../../../noyau/theme/espacements_app.dart';
 import '../../../noyau/theme/typographie_app.dart';
 
-class EcranOnboardingCommencer extends StatelessWidget {
+class EcranOnboardingCommencer extends ConsumerWidget {
   const EcranOnboardingCommencer({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       backgroundColor: CouleursApp.surface,
       body: SafeArea(
@@ -39,7 +42,7 @@ class EcranOnboardingCommencer extends StatelessWidget {
                   ),
                 ),
               ),
-              _actions(context),
+              _actions(context, ref),
             ],
           ),
         ),
@@ -101,7 +104,7 @@ class EcranOnboardingCommencer extends StatelessWidget {
   // ───────────────────────────────────────────────
   // ACTIONS : Créer mon profil + Explorer sans
   // ───────────────────────────────────────────────
-  Widget _actions(BuildContext context) {
+  Widget _actions(BuildContext context, WidgetRef ref) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -121,7 +124,11 @@ class EcranOnboardingCommencer extends StatelessWidget {
           child: SizedBox(
             height: 52,
             child: ElevatedButton(
-              onPressed: () => context.go(RouteurApp.connexion), // CORRIGÉ
+              onPressed: () async {
+                // ✨ Marquer l'onboarding comme vu
+                await ref.read(preferencesAppProvider).marquerOnboardingVu();
+                if (context.mounted) context.go(RouteurApp.connexion);
+              },
               style: ElevatedButton.styleFrom(
                 backgroundColor: CouleursApp.accent,
                 foregroundColor: CouleursApp.onAccent,
@@ -153,7 +160,11 @@ class EcranOnboardingCommencer extends StatelessWidget {
         SizedBox(
           height: 52,
           child: OutlinedButton(
-            onPressed: () => context.go(RouteurApp.accueil), // CORRIGÉ
+            onPressed: () async {
+              // ✨ Marquer l'onboarding comme vu
+              await ref.read(preferencesAppProvider).marquerOnboardingVu();
+              if (context.mounted) context.go(RouteurApp.accueil);
+            },
             style: OutlinedButton.styleFrom(
               foregroundColor: CouleursApp.bleuNuit,
               backgroundColor: CouleursApp.surfaceCard,

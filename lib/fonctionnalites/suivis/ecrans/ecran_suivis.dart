@@ -31,23 +31,23 @@ class EcranSuivis extends ConsumerWidget {
             _ongletsFiltre(ref, filtre),
             Expanded(
               child: suivisAsync.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
+                loading: () =>
+                    const Center(child: CircularProgressIndicator()),
                 error: (e, _) => Center(child: Text('Erreur : $e')),
                 data: (suivis) {
                   final filtres = _filtrer(suivis, filtre);
-                  if (filtres.isEmpty) {
-                    return _etatVide(filtre);
-                  }
+                  if (filtres.isEmpty) return _etatVide(filtre);
                   return ListView.separated(
                     padding: const EdgeInsets.only(
                       left: EspacementsApp.pageMargin,
                       right: EspacementsApp.pageMargin,
                       top: 16,
-                      bottom: EspacementsApp.navClearance,
+                      bottom: EspacementsApp.navClearance + 20,
                     ),
                     itemCount: filtres.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) => _carteSuivi(context, ref, filtres[index]),
+                    itemBuilder: (context, index) =>
+                        _carteSuivi(context, ref, filtres[index]),
                   );
                 },
               ),
@@ -80,20 +80,35 @@ class EcranSuivis extends ConsumerWidget {
           const SizedBox(height: 4),
           Row(
             children: [
-              Text('Suivis & relances',
-                  style: TypographieApp.displayLgMobile(CouleursApp.bleuNuit)),
-              const Spacer(),
+              Expanded(
+                child: Text('Suivis & relances',
+                    style: TypographieApp.displayLgMobile(CouleursApp.bleuNuit),
+                    overflow: TextOverflow.ellipsis),
+              ),
+              // ✨ Bouton "+ Nouveau" (remplace le FAB)
               GestureDetector(
-                onTap: () => context.go(RouteurApp.accueil),
+                onTap: () => context.go(RouteurApp.nouveauSuivi),
                 child: Container(
-                  width: 36,
-                  height: 36,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
-                    color: CouleursApp.surfaceCard,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: CouleursApp.outline),
+                    color: CouleursApp.accent,
+                    borderRadius: BorderRadius.circular(EspacementsApp.rXs),
+                    border:
+                        Border.all(color: CouleursApp.bleuNuit, width: 1.5),
                   ),
-                  child: const Icon(Icons.arrow_back, size: 16, color: CouleursApp.bleuNuit),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.add,
+                          size: 16, color: CouleursApp.onAccent),
+                      const SizedBox(width: 4),
+                      Text('Nouveau',
+                          style: TypographieApp.labelSm(CouleursApp.onAccent)
+                              .copyWith(
+                                  fontSize: 11, fontWeight: FontWeight.w700)),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -120,11 +135,15 @@ class EcranSuivis extends ConsumerWidget {
           return Padding(
             padding: const EdgeInsets.only(right: 8),
             child: GestureDetector(
-              onTap: () => ref.read(filtreSuivisProvider.notifier).state = index,
+              onTap: () =>
+                  ref.read(filtreSuivisProvider.notifier).state = index,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 decoration: BoxDecoration(
-                  color: estActif ? CouleursApp.bleuNuit : CouleursApp.surfaceSubtle,
+                  color: estActif
+                      ? CouleursApp.bleuNuit
+                      : CouleursApp.surfaceSubtle,
                   borderRadius: BorderRadius.circular(EspacementsApp.rFull),
                 ),
                 child: Text(
@@ -148,7 +167,6 @@ class EcranSuivis extends ConsumerWidget {
     final now = DateTime.now();
     switch (filtre) {
       case 0:
-        // En retard : en_attente et échéance passée
         return suivis
             .where((s) =>
                 s.suivi.statut == 'en_attente' &&
@@ -156,14 +174,12 @@ class EcranSuivis extends ConsumerWidget {
                 s.suivi.echeance!.isBefore(now))
             .toList();
       case 1:
-        // À venir : en_attente et échéance future (ou pas d'échéance)
         return suivis
             .where((s) =>
                 s.suivi.statut == 'en_attente' &&
                 (s.suivi.echeance == null || s.suivi.echeance!.isAfter(now)))
             .toList();
       default:
-        // Fait
         return suivis.where((s) => s.suivi.statut == 'fait').toList();
     }
   }
@@ -199,6 +215,13 @@ class EcranSuivis extends ConsumerWidget {
               textAlign: TextAlign.center,
               style: TypographieApp.bodyLg(CouleursApp.muted),
             ),
+            const SizedBox(height: EspacementsApp.gutterSm),
+            Text(
+              'Appuyez sur "+ Nouveau" en haut à droite pour en créer un.',
+              textAlign: TextAlign.center,
+              style: TypographieApp.labelSm(CouleursApp.grisBleute)
+                  .copyWith(fontSize: 11),
+            ),
           ],
         ),
       ),
@@ -208,7 +231,8 @@ class EcranSuivis extends ConsumerWidget {
   // ───────────────────────────────────────────────
   // CARTE SUIVI
   // ───────────────────────────────────────────────
-  Widget _carteSuivi(BuildContext context, WidgetRef ref, SuiviAvecContact item) {
+  Widget _carteSuivi(
+      BuildContext context, WidgetRef ref, SuiviAvecContact item) {
     final estFait = item.suivi.statut == 'fait';
     final echeance = item.suivi.echeance;
     final estEnRetard = !estFait &&
@@ -228,7 +252,6 @@ class EcranSuivis extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Ligne 1 : avatar + nom + badge
           Row(
             children: [
               AvatarCercle(
@@ -262,7 +285,8 @@ class EcranSuivis extends ConsumerWidget {
                 ),
               ),
               if (estEnRetard)
-                const BadgeStatut(texte: 'En retard', type: TypeBadge.corail)
+                const BadgeStatut(
+                    texte: 'En retard', type: TypeBadge.corail)
               else if (estFait)
                 const BadgeStatut(texte: 'Fait', type: TypeBadge.doux)
               else
@@ -270,7 +294,6 @@ class EcranSuivis extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 10),
-          // Ligne 2 : libellé du suivi
           Text(
             item.suivi.libelle,
             style: TypographieApp.bodyMd(
@@ -279,6 +302,16 @@ class EcranSuivis extends ConsumerWidget {
               decoration: estFait ? TextDecoration.lineThrough : null,
             ),
           ),
+          if (item.suivi.notes.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              item.suivi.notes,
+              style: TypographieApp.labelSm(CouleursApp.grisBleute)
+                  .copyWith(fontSize: 10),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
           if (echeance != null) ...[
             const SizedBox(height: 4),
             Row(
@@ -303,7 +336,6 @@ class EcranSuivis extends ConsumerWidget {
           const SizedBox(height: 10),
           const Divider(height: 1, color: CouleursApp.outline),
           const SizedBox(height: 8),
-          // Ligne 3 : actions
           Row(
             children: [
               if (!estFait)
@@ -352,7 +384,9 @@ class EcranSuivis extends ConsumerWidget {
                 ),
               IconButton(
                 onPressed: () async {
-                  await ref.read(depotSuiviProvider).supprimerSuivi(item.suivi.id);
+                  await ref
+                      .read(depotSuiviProvider)
+                      .supprimerSuivi(item.suivi.id);
                 },
                 icon: const Icon(Icons.delete_outline, size: 18),
                 color: CouleursApp.muted,

@@ -1,11 +1,16 @@
+import 'package:drift/drift.dart' as drift;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
+
 import '../../../donnees/base_donnees.dart';
 import '../../../noyau/navigation/routeur_app.dart';
+import '../../../noyau/services/preferences_app.dart';
 import '../../../noyau/theme/couleurs_app.dart';
 import '../../../noyau/theme/espacements_app.dart';
 import '../../../noyau/theme/typographie_app.dart';
+import '../../accueil/controleurs/controleur_accueil.dart';
 import '../controleurs/controleur_profil.dart';
 
 class EcranProfil extends ConsumerWidget {
@@ -37,7 +42,7 @@ class EcranProfil extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _entete(context),
+                  _entete(context, ref),
                   const SizedBox(height: 16),
                   _carteIdentite(context, profil),
                   const SizedBox(height: 24),
@@ -58,11 +63,11 @@ class EcranProfil extends ConsumerWidget {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _sectionCompetences(context, competences),
+                          _sectionCompetences(context, ref, profil, competences),
                           const SizedBox(height: 24),
-                          _sectionLiens(context, liens),
+                          _sectionLiens(context, ref, profil, liens),
                           const SizedBox(height: 24),
-                          _sectionRessources(context, pro),
+                          _sectionRessources(context, ref, profil, pro),
                         ],
                       );
                     },
@@ -79,7 +84,7 @@ class EcranProfil extends ConsumerWidget {
   // ───────────────────────────────────────────────
   // EN-TÊTE
   // ───────────────────────────────────────────────
-  Widget _entete(BuildContext context) {
+  Widget _entete(BuildContext context, WidgetRef ref) {
     return Row(
       children: [
         Expanded(
@@ -95,35 +100,322 @@ class EcranProfil extends ConsumerWidget {
             ],
           ),
         ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: CouleursApp.surfaceCard,
-            borderRadius: BorderRadius.circular(EspacementsApp.rXs),
-            border: Border.all(color: CouleursApp.bleuNuit, width: 1),
+        GestureDetector(
+          onTap: () => context.go(RouteurApp.profilQr),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: CouleursApp.surfaceCard,
+              borderRadius: BorderRadius.circular(EspacementsApp.rXs),
+              border: Border.all(color: CouleursApp.bleuNuit, width: 1),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.visibility_outlined,
+                    size: 12, color: CouleursApp.bleuNuit),
+                const SizedBox(width: 4),
+                Text('Aperçu',
+                    style: TypographieApp.labelSm(CouleursApp.bleuNuit)
+                        .copyWith(fontSize: 11)),
+              ],
+            ),
           ),
-          child: Text('Aperçu public',
-              style: TypographieApp.labelSm(CouleursApp.bleuNuit)
-                  .copyWith(fontSize: 11)),
         ),
         const SizedBox(width: 8),
-        Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: CouleursApp.surfaceCard,
-            borderRadius: BorderRadius.circular(EspacementsApp.rXs),
-            border: Border.all(color: CouleursApp.outline),
+        GestureDetector(
+          onTap: () => _ouvrirParametres(context, ref),
+          child: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: CouleursApp.surfaceCard,
+              borderRadius: BorderRadius.circular(EspacementsApp.rXs),
+              border: Border.all(color: CouleursApp.outline),
+            ),
+            child: const Icon(Icons.settings_outlined,
+                size: 18, color: CouleursApp.bleuNuit),
           ),
-          child: const Icon(Icons.settings_outlined,
-              size: 18, color: CouleursApp.bleuNuit),
         ),
       ],
     );
   }
 
   // ───────────────────────────────────────────────
-  // CARTE IDENTITÉ (fond bleu nuit)
+  // BOTTOM SHEET PARAMÈTRES
+  // ───────────────────────────────────────────────
+  void _ouvrirParametres(BuildContext context, WidgetRef ref) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: CouleursApp.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(EspacementsApp.pageMargin),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: CouleursApp.outline,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text('Paramètres',
+                  style: TypographieApp.headlineMd(CouleursApp.bleuNuit)),
+              const SizedBox(height: 16),
+
+              // Partager QR
+              _optionParametre(
+                Icons.share_outlined,
+                'Partager mon QR',
+                'Montrer ma carte numérique',
+                () {
+                  Navigator.pop(ctx);
+                  context.go(RouteurApp.profilQr);
+                },
+              ),
+
+              // À propos
+              _optionParametre(
+                Icons.info_outline,
+                'À propos',
+                'RESEAUTAGE v1.0 · Master 2 SI',
+                () {
+                  Navigator.pop(ctx);
+                  _showAPropos(context);
+                },
+              ),
+
+              // ✨ Toggle données de démo
+              _switchSeed(ctx, ref),
+
+              // ✨ Réinitialiser l'app
+              _optionParametre(
+                Icons.delete_forever,
+                'Réinitialiser l\'application',
+                'Efface toutes les données (tests)',
+                () {
+                  Navigator.pop(ctx);
+                  _confirmerReset(context, ref);
+                },
+                couleur: CouleursApp.corail,
+              ),
+
+              // Déconnexion
+              _optionParametre(
+                Icons.logout,
+                'Se déconnecter',
+                'Retourner à l\'écran d\'accueil',
+                () {
+                  Navigator.pop(ctx);
+                  _confirmerDeconnexion(context);
+                },
+                couleur: CouleursApp.corail,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _optionParametre(
+    IconData icone,
+    String titre,
+    String sousTitre,
+    VoidCallback onTap, {
+    Color? couleur,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: ListTile(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(EspacementsApp.rSm),
+          side: const BorderSide(color: CouleursApp.outline),
+        ),
+        tileColor: CouleursApp.surfaceCard,
+        leading: Icon(icone, color: couleur ?? CouleursApp.bleuNuit),
+        title: Text(titre,
+            style: TypographieApp.labelLg(couleur ?? CouleursApp.bleuNuit)),
+        subtitle: Text(sousTitre,
+            style: TypographieApp.labelSm(CouleursApp.muted)
+                .copyWith(fontSize: 10)),
+        trailing: const Icon(Icons.arrow_forward_ios,
+            size: 14, color: CouleursApp.muted),
+        onTap: onTap,
+      ),
+    );
+  }
+
+  // ───────────────────────────────────────────────
+  // SWITCH "DONNÉES DE DÉMO"
+  // ───────────────────────────────────────────────
+  Widget _switchSeed(BuildContext ctx, WidgetRef ref) {
+    final prefs = ref.read(preferencesAppProvider);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SwitchListTile(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(EspacementsApp.rSm),
+          side: const BorderSide(color: CouleursApp.outline),
+        ),
+        tileColor: CouleursApp.surfaceCard,
+        secondary:
+            const Icon(Icons.auto_awesome, color: CouleursApp.bleuNuit),
+        title: Text('Données de démo',
+            style: TypographieApp.labelLg(CouleursApp.bleuNuit)),
+        subtitle: Text(
+          prefs.seedDesactive
+              ? 'Désactivées (base vide au démarrage)'
+              : 'Ajoutées automatiquement si la base est vide',
+          style: TypographieApp.labelSm(CouleursApp.muted)
+              .copyWith(fontSize: 10),
+        ),
+        value: !prefs.seedDesactive,
+        onChanged: (val) async {
+          await prefs.setSeedDesactive(!val);
+          // Force le rafraîchissement des données Accueil
+          ref.invalidate(donneesAccueilProvider);
+          if (ctx.mounted) Navigator.pop(ctx);
+          if (ref.context.mounted) {
+            ScaffoldMessenger.of(ref.context).showSnackBar(
+              SnackBar(
+                content: Text(val
+                    ? '✅ Données de démo activées (relancez l\'app pour les voir)'
+                    : '🚫 Données de démo désactivées'),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }
+        },
+      ),
+    );
+  }
+
+  // ───────────────────────────────────────────────
+  // CONFIRMATION RESET
+  // ───────────────────────────────────────────────
+  void _confirmerReset(BuildContext context, WidgetRef ref) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(EspacementsApp.rMd)),
+        title: const Text('Réinitialiser l\'application ?'),
+        content: const Text(
+          'Toutes les données seront effacées : profil, contacts, rencontres, événements, suivis, rappels. L\'application redémarrera sur l\'écran de bienvenue.\n\nCette action est irréversible.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+
+              // Loading
+              showDialog(
+                context: context,
+                barrierDismissible: false,
+                builder: (_) => const Center(
+                  child: CircularProgressIndicator(color: CouleursApp.ivoire),
+                ),
+              );
+
+              try {
+                await reinitialiserApp(ref);
+                ref.invalidate(profilActuelProvider);
+                ref.invalidate(ressourcesProfilProvider);
+                ref.invalidate(donneesAccueilProvider);
+
+                if (context.mounted) {
+                  Navigator.pop(context); // Ferme loading
+                  context.go(RouteurApp.splash);
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Erreur : $e')),
+                  );
+                }
+              }
+            },
+            child: const Text('Réinitialiser',
+                style: TextStyle(color: CouleursApp.corail)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAPropos(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(EspacementsApp.rMd)),
+        title: const Text('À propos de RESEAUTAGE'),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Version 1.0.0'),
+            SizedBox(height: 8),
+            Text('Assistant personnel de réseautage professionnel.'),
+            SizedBox(height: 8),
+            Text('Développé en Flutter · Offline-first'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Fermer'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmerDeconnexion(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(EspacementsApp.rMd)),
+        title: const Text('Se déconnecter ?'),
+        content:
+            const Text('Vos données locales resteront sur cet appareil.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              context.go(RouteurApp.bienvenue);
+            },
+            child: const Text('Se déconnecter',
+                style: TextStyle(color: CouleursApp.corail)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ───────────────────────────────────────────────
+  // CARTE IDENTITÉ
   // ───────────────────────────────────────────────
   Widget _carteIdentite(BuildContext context, Profil profil) {
     return Container(
@@ -138,7 +430,6 @@ class EcranProfil extends ConsumerWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Avatar carré avec initiales
               Container(
                 width: 64,
                 height: 64,
@@ -165,7 +456,7 @@ class EcranProfil extends ConsumerWidget {
                         color: CouleursApp.accent,
                         borderRadius: BorderRadius.circular(EspacementsApp.rXs),
                       ),
-                      child: Text('MASTER 2 SI',
+                      child: Text(_extraireBadge(profil.titre),
                           style: TypographieApp.labelSm(CouleursApp.onAccent)
                               .copyWith(fontSize: 10, letterSpacing: 0.5)),
                     ),
@@ -205,7 +496,8 @@ class EcranProfil extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(EspacementsApp.rXs),
-                  side: const BorderSide(color: CouleursApp.bleuNuit, width: 1.5),
+                  side:
+                      const BorderSide(color: CouleursApp.bleuNuit, width: 1.5),
                 ),
               ),
               child: Row(
@@ -228,29 +520,54 @@ class EcranProfil extends ConsumerWidget {
   // ───────────────────────────────────────────────
   // COMPÉTENCES
   // ───────────────────────────────────────────────
-  Widget _sectionCompetences(BuildContext context, List<Ressource> competences) {
+  Widget _sectionCompetences(BuildContext context, WidgetRef ref,
+      Profil profil, List<Ressource> competences) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _titreSection(context, 'Compétences clés', 'Modifier'),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: competences.map((c) {
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: CouleursApp.surfaceCard,
-                borderRadius: BorderRadius.circular(EspacementsApp.rXs),
-                border: Border.all(color: CouleursApp.outline),
-              ),
-              child: Text(c.titre,
-                  style: TypographieApp.labelSm(CouleursApp.bleuNuit)
-                      .copyWith(fontSize: 11)),
-            );
-          }).toList(),
+        _titreSection(
+          context,
+          'Compétences clés',
+          competences.isEmpty ? '+ Ajouter' : 'Modifier',
+          onAction: () => _ouvrirFormulaireRessource(
+            context,
+            ref,
+            profil,
+            type: 'competence',
+            existante: null,
+          ),
         ),
+        const SizedBox(height: 8),
+        if (competences.isEmpty)
+          _emptyInline('Aucune compétence. Appuyez sur "+ Ajouter".')
+        else
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: competences.map((c) {
+              return GestureDetector(
+                onLongPress: () => _ouvrirFormulaireRessource(
+                  context,
+                  ref,
+                  profil,
+                  type: 'competence',
+                  existante: c,
+                ),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: CouleursApp.surfaceCard,
+                    borderRadius: BorderRadius.circular(EspacementsApp.rXs),
+                    border: Border.all(color: CouleursApp.outline),
+                  ),
+                  child: Text(c.titre,
+                      style: TypographieApp.labelSm(CouleursApp.bleuNuit)
+                          .copyWith(fontSize: 11)),
+                ),
+              );
+            }).toList(),
+          ),
       ],
     );
   }
@@ -258,54 +575,89 @@ class EcranProfil extends ConsumerWidget {
   // ───────────────────────────────────────────────
   // LIENS
   // ───────────────────────────────────────────────
-  Widget _sectionLiens(BuildContext context, List<Ressource> liens) {
+  Widget _sectionLiens(BuildContext context, WidgetRef ref, Profil profil,
+      List<Ressource> liens) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _titreSection(context, 'Réseaux & liens', '+ Ajouter'),
-        const SizedBox(height: 8),
-        Container(
-          decoration: BoxDecoration(
-            color: CouleursApp.surfaceCard,
-            borderRadius: BorderRadius.circular(EspacementsApp.rSm),
-            border: Border.all(color: CouleursApp.outline),
-          ),
-          child: Column(
-            children: [
-              for (int i = 0; i < liens.length; i++) ...[
-                _ligneLien(liens[i]),
-                if (i < liens.length - 1)
-                  const Divider(height: 1, color: CouleursApp.outline),
-              ],
-            ],
+        _titreSection(
+          context,
+          'Réseaux & liens',
+          '+ Ajouter',
+          onAction: () => _ouvrirFormulaireRessource(
+            context,
+            ref,
+            profil,
+            type: 'lien',
+            existante: null,
           ),
         ),
+        const SizedBox(height: 8),
+        if (liens.isEmpty)
+          _emptyInline('Aucun lien. Appuyez sur "+ Ajouter".')
+        else
+          Container(
+            decoration: BoxDecoration(
+              color: CouleursApp.surfaceCard,
+              borderRadius: BorderRadius.circular(EspacementsApp.rSm),
+              border: Border.all(color: CouleursApp.outline),
+            ),
+            child: Column(
+              children: [
+                for (int i = 0; i < liens.length; i++) ...[
+                  _ligneLien(context, ref, profil, liens[i]),
+                  if (i < liens.length - 1)
+                    const Divider(height: 1, color: CouleursApp.outline),
+                ],
+              ],
+            ),
+          ),
       ],
     );
   }
 
-  Widget _ligneLien(Ressource lien) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Row(
-        children: [
-          Icon(_iconeLien(lien.titre),
-              size: 16, color: CouleursApp.grisBleute),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(lien.titre,
-                style: TypographieApp.labelMd(CouleursApp.bleuNuit)),
-          ),
-          Flexible(
-            flex: 2,
-            child: Text(lien.description,
-                textAlign: TextAlign.right,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TypographieApp.labelSm(CouleursApp.muted)
-                    .copyWith(fontSize: 10)),
-          ),
-        ],
+  Widget _ligneLien(
+      BuildContext context, WidgetRef ref, Profil profil, Ressource lien) {
+    return InkWell(
+      onTap: () {
+        if (lien.description.isEmpty) {
+          _snack(context, 'Aucune URL renseignée');
+          return;
+        }
+        _launchUrl(context, lien.description);
+      },
+      onLongPress: () => _ouvrirFormulaireRessource(
+        context,
+        ref,
+        profil,
+        type: 'lien',
+        existante: lien,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        child: Row(
+          children: [
+            Icon(_iconeLien(lien.titre),
+                size: 16, color: CouleursApp.grisBleute),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(lien.titre,
+                  style: TypographieApp.labelMd(CouleursApp.bleuNuit)),
+            ),
+            Flexible(
+              flex: 2,
+              child: Text(lien.description,
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TypographieApp.labelSm(CouleursApp.muted)
+                      .copyWith(fontSize: 10)),
+            ),
+            const SizedBox(width: 6),
+            const Icon(Icons.open_in_new,
+                size: 12, color: CouleursApp.grisBleute),
+          ],
+        ),
       ),
     );
   }
@@ -321,55 +673,91 @@ class EcranProfil extends ConsumerWidget {
   // ───────────────────────────────────────────────
   // RESSOURCES PRO
   // ───────────────────────────────────────────────
-  Widget _sectionRessources(BuildContext context, List<Ressource> ressources) {
+  Widget _sectionRessources(BuildContext context, WidgetRef ref,
+      Profil profil, List<Ressource> ressources) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _titreSection(context, 'Ressources professionnelles', '+ Ajouter'),
-        const SizedBox(height: 8),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-            childAspectRatio: 1.7,
+        _titreSection(
+          context,
+          'Ressources professionnelles',
+          '+ Ajouter',
+          onAction: () => _ouvrirFormulaireRessource(
+            context,
+            ref,
+            profil,
+            type: 'cv',
+            existante: null,
           ),
-          itemCount: ressources.length,
-          itemBuilder: (context, i) => _carteRessource(ressources[i]),
         ),
+        const SizedBox(height: 8),
+        if (ressources.isEmpty)
+          _emptyInline('Aucune ressource. Appuyez sur "+ Ajouter".')
+        else
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              childAspectRatio: 1.7,
+            ),
+            itemCount: ressources.length,
+            itemBuilder: (context, i) =>
+                _carteRessource(context, ref, profil, ressources[i]),
+          ),
       ],
     );
   }
 
-  Widget _carteRessource(Ressource r) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: CouleursApp.surfaceCard,
-        borderRadius: BorderRadius.circular(EspacementsApp.rSm),
-        border: Border.all(color: CouleursApp.outline),
+  Widget _carteRessource(
+      BuildContext context, WidgetRef ref, Profil profil, Ressource r) {
+    return InkWell(
+      onTap: () {
+        if (r.url != null && r.url!.isNotEmpty) {
+          _launchUrl(context, r.url!);
+        } else if (r.cheminFichier != null && r.cheminFichier!.isNotEmpty) {
+          _snack(context, 'Fichier local : ${r.cheminFichier}');
+        } else {
+          _snack(context, 'Aucun fichier ou URL associé');
+        }
+      },
+      onLongPress: () => _ouvrirFormulaireRessource(
+        context,
+        ref,
+        profil,
+        type: r.type,
+        existante: r,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(_iconeRessource(r.type),
-              size: 18, color: CouleursApp.bleuNuit),
-          const SizedBox(height: 6),
-          Text(r.titre,
-              style: TypographieApp.labelMd(CouleursApp.bleuNuit)
-                  .copyWith(fontWeight: FontWeight.w700),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis),
-          const SizedBox(height: 2),
-          Text(r.description,
-              style: TypographieApp.labelSm(CouleursApp.muted)
-                  .copyWith(fontSize: 10),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis),
-        ],
+      borderRadius: BorderRadius.circular(EspacementsApp.rSm),
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: CouleursApp.surfaceCard,
+          borderRadius: BorderRadius.circular(EspacementsApp.rSm),
+          border: Border.all(color: CouleursApp.outline),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(_iconeRessource(r.type),
+                size: 18, color: CouleursApp.bleuNuit),
+            const SizedBox(height: 6),
+            Text(r.titre,
+                style: TypographieApp.labelMd(CouleursApp.bleuNuit)
+                    .copyWith(fontWeight: FontWeight.w700),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 2),
+            Text(r.description,
+                style: TypographieApp.labelSm(CouleursApp.muted)
+                    .copyWith(fontSize: 10),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis),
+          ],
+        ),
       ),
     );
   }
@@ -390,19 +778,334 @@ class EcranProfil extends ConsumerWidget {
   }
 
   // ───────────────────────────────────────────────
+  // FORMULAIRE AJOUT / ÉDITION DE RESSOURCE
+  // ───────────────────────────────────────────────
+  void _ouvrirFormulaireRessource(
+    BuildContext context,
+    WidgetRef ref,
+    Profil profil, {
+    required String type,
+    required Ressource? existante,
+  }) {
+    final estEdition = existante != null;
+    final titreCtrl = TextEditingController(text: existante?.titre ?? '');
+    final descCtrl =
+        TextEditingController(text: existante?.description ?? '');
+    final urlCtrl = TextEditingController(text: existante?.url ?? '');
+
+    String typeActif = existante?.type ?? type;
+    final typesRessource = ['cv', 'portfolio', 'projet', 'certification'];
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: CouleursApp.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final besoinDesc = type != 'competence';
+          final besoinUrl = type != 'competence';
+          final choixTypeRessource =
+              type != 'competence' && type != 'lien';
+
+          return Padding(
+            padding: EdgeInsets.only(
+              left: EspacementsApp.pageMargin,
+              right: EspacementsApp.pageMargin,
+              top: 12,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+            ),
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: CouleursApp.outline,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            estEdition
+                                ? 'Modifier ${_labelType(type)}'
+                                : 'Ajouter ${_labelType(type)}',
+                            style: TypographieApp.headlineMd(
+                                CouleursApp.bleuNuit),
+                          ),
+                        ),
+                        if (estEdition)
+                          IconButton(
+                            onPressed: () => _confirmerSuppressionRessource(
+                              ctx,
+                              ref,
+                              existante,
+                            ),
+                            icon: const Icon(Icons.delete_outline),
+                            color: CouleursApp.corail,
+                            tooltip: 'Supprimer',
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    _champModal(
+                      label: type == 'competence'
+                          ? 'Compétence *'
+                          : 'Titre *',
+                      hint: type == 'competence'
+                          ? 'Ex. Flutter, Python...'
+                          : 'Ex. LinkedIn, CV PDF...',
+                      controller: titreCtrl,
+                    ),
+                    const SizedBox(height: 12),
+                    if (choixTypeRessource) ...[
+                      Text('Type',
+                          style: TypographieApp.labelSm(CouleursApp.muted)
+                              .copyWith(fontSize: 10)),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: typesRessource.map((t) {
+                          final actif = typeActif == t;
+                          return GestureDetector(
+                            onTap: () =>
+                                setModalState(() => typeActif = t),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: actif
+                                    ? CouleursApp.bleuNuit
+                                    : CouleursApp.surfaceSubtle,
+                                borderRadius: BorderRadius.circular(
+                                    EspacementsApp.rFull),
+                              ),
+                              child: Text(_labelType(t),
+                                  style: TypographieApp.labelSm(actif
+                                      ? CouleursApp.ivoire
+                                      : CouleursApp.muted)),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    if (besoinDesc)
+                      _champModal(
+                        label: type == 'lien'
+                            ? 'URL *'
+                            : 'Description',
+                        hint: type == 'lien'
+                            ? 'https://linkedin.com/in/...'
+                            : 'Ex. Mise à jour déc. 2026',
+                        controller: type == 'lien' ? urlCtrl : descCtrl,
+                        keyboard: type == 'lien'
+                            ? TextInputType.url
+                            : TextInputType.text,
+                      ),
+                    if (type != 'lien' && besoinUrl) ...[
+                      const SizedBox(height: 12),
+                      _champModal(
+                        label: 'URL (optionnel)',
+                        hint: 'https://...',
+                        controller: urlCtrl,
+                        keyboard: TextInputType.url,
+                      ),
+                    ],
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      height: 52,
+                      child: ElevatedButton(
+                        onPressed: () async {
+                          final titre = titreCtrl.text.trim();
+                          if (titre.isEmpty) {
+                            _snack(ctx, 'Le titre est obligatoire');
+                            return;
+                          }
+                          if (type == 'lien' && urlCtrl.text.trim().isEmpty) {
+                            _snack(ctx, 'L\'URL est obligatoire pour un lien');
+                            return;
+                          }
+
+                          final depot = ref.read(depotProfilProvider);
+
+                          if (estEdition) {
+                            await depot.mettreAJourRessource(
+                              existante.copyWith(
+                                titre: titre,
+                                description: descCtrl.text.trim(),
+                                url: drift.Value(
+                                  urlCtrl.text.trim().isEmpty
+                                      ? null
+                                      : urlCtrl.text.trim(),
+                                ),
+                                type: typeActif,
+                              ),
+                            );
+                          } else {
+                            await depot.ajouterRessource(
+                              RessourcesCompanion.insert(
+                                profilId: profil.id,
+                                titre: titre,
+                                type: typeActif,
+                                description: drift.Value(
+                                    descCtrl.text.trim()),
+                                url: drift.Value(
+                                  urlCtrl.text.trim().isEmpty
+                                      ? null
+                                      : urlCtrl.text.trim(),
+                                ),
+                              ),
+                            );
+                          }
+
+                          if (ctx.mounted) {
+                            Navigator.pop(ctx);
+                            _snack(
+                                context,
+                                estEdition
+                                    ? '${_labelType(typeActif)} mis à jour'
+                                    : '${_labelType(typeActif)} ajouté');
+                          }
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: CouleursApp.accent,
+                          foregroundColor: CouleursApp.onAccent,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                                EspacementsApp.rSm),
+                            side: const BorderSide(
+                                color: CouleursApp.bleuNuit, width: 1.5),
+                          ),
+                        ),
+                        child: Text(
+                          estEdition ? 'Mettre à jour' : 'Ajouter',
+                          style: TypographieApp.labelLg(CouleursApp.onAccent)
+                              .copyWith(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _confirmerSuppressionRessource(
+      BuildContext ctx, WidgetRef ref, Ressource existante) {
+    showDialog(
+      context: ctx,
+      builder: (dialogCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(EspacementsApp.rMd)),
+        title: const Text('Supprimer ?'),
+        content: Text(
+            '"${existante.titre}" sera définitivement supprimé de votre profil.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () async {
+              await ref
+                  .read(depotProfilProvider)
+                  .supprimerRessource(existante.id);
+              if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: const Text('Supprimer',
+                style: TextStyle(color: CouleursApp.corail)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _champModal({
+    required String label,
+    required String hint,
+    required TextEditingController controller,
+    TextInputType keyboard = TextInputType.text,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label,
+            style: TypographieApp.labelSm(CouleursApp.muted)
+                .copyWith(fontSize: 10)),
+        const SizedBox(height: 4),
+        TextField(
+          controller: controller,
+          keyboardType: keyboard,
+          style: TypographieApp.bodyMd(CouleursApp.bleuNuit),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: TypographieApp.bodyMd(CouleursApp.grisBleute),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: CouleursApp.outline)),
+            enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: CouleursApp.outline)),
+            focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: CouleursApp.bleuNuit)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _labelType(String type) {
+    switch (type) {
+      case 'competence':
+        return 'compétence';
+      case 'lien':
+        return 'lien';
+      case 'cv':
+        return 'CV';
+      case 'portfolio':
+        return 'portfolio';
+      case 'projet':
+        return 'projet';
+      case 'certification':
+        return 'certification';
+      default:
+        return 'élément';
+    }
+  }
+
+  // ───────────────────────────────────────────────
   // HELPERS
   // ───────────────────────────────────────────────
-  Widget _titreSection(BuildContext context, String titre, String action) {
+  Widget _titreSection(BuildContext context, String titre, String action,
+      {VoidCallback? onAction}) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(titre, style: TypographieApp.titleMd(CouleursApp.bleuNuit)),
         TextButton(
-          onPressed: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Édition à venir au Module 2+')),
-            );
-          },
+          onPressed: onAction,
           style: TextButton.styleFrom(
             padding: EdgeInsets.zero,
             minimumSize: Size.zero,
@@ -417,10 +1120,83 @@ class EcranProfil extends ConsumerWidget {
     );
   }
 
+  Widget _emptyInline(String message) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: CouleursApp.surfaceSubtle,
+        borderRadius: BorderRadius.circular(EspacementsApp.rSm),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline, size: 14, color: CouleursApp.muted),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(message,
+                style: TypographieApp.labelSm(CouleursApp.muted)
+                    .copyWith(fontSize: 11)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _snack(BuildContext context, String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
+    );
+  }
+
+  Future<void> _launchUrl(BuildContext context, String url) async {
+    String finalUrl = url.trim();
+    if (!finalUrl.startsWith('http://') && !finalUrl.startsWith('https://')) {
+      finalUrl = 'https://$finalUrl';
+    }
+    try {
+      final uri = Uri.parse(finalUrl);
+      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!ok && context.mounted) {
+        _snack(context, 'Impossible d\'ouvrir $finalUrl');
+      }
+    } catch (_) {
+      if (context.mounted) _snack(context, 'URL invalide : $url');
+    }
+  }
+
+  String _extraireBadge(String titre) {
+    final t = titre.toLowerCase();
+    final patterns = {
+      RegExp(r'master\s*2'): 'MASTER 2',
+      RegExp(r'master\s*1'): 'MASTER 1',
+      RegExp(r'licence\s*3'): 'LICENCE 3',
+      RegExp(r'licence\s*2'): 'LICENCE 2',
+      RegExp(r'licence'): 'LICENCE',
+      RegExp(r'doctorat'): 'DOCTORAT',
+      RegExp(r'ingénieur'): 'INGÉNIEUR',
+      RegExp(r'étudiant'): 'ÉTUDIANT',
+    };
+    for (final e in patterns.entries) {
+      if (e.key.hasMatch(t)) {
+        if ((e.value.contains('MASTER')) &&
+            t.contains('systèmes') &&
+            t.contains('information')) {
+          return '${e.value} SI';
+        }
+        return e.value;
+      }
+    }
+    if (titre.length <= 20) return titre.toUpperCase();
+    return '${titre.substring(0, 17).toUpperCase()}…';
+  }
+
   String _initiales(String nom) {
-    final parties = nom.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    final parties = nom
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
     if (parties.isEmpty) return '?';
-    if (parties.length == 1) return parties[0][0].toUpperCase();
+    if (parties.length == 1) return parties[0].toUpperCase();
     return (parties[0][0] + parties[1][0]).toUpperCase();
   }
 }

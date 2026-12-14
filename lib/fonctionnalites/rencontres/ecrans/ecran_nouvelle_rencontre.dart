@@ -31,6 +31,20 @@ class _EcranNouvelleRencontreState
   bool _chargement = false;
 
   @override
+  void initState() {
+    super.initState();
+    // ✨ Pré-sélectionner le contact si on vient de la fiche contact
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final preSelectionne = ref.read(contactPreSelectionneProvider);
+      if (preSelectionne != null) {
+        setState(() => _contactSelectionne = preSelectionne);
+        // Reset pour ne pas polluer les prochaines ouvertures
+        ref.read(contactPreSelectionneProvider.notifier).state = null;
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _lieuCtrl.dispose();
     _sujetsCtrl.dispose();
@@ -163,12 +177,15 @@ class _EcranNouvelleRencontreState
                       const Icon(Icons.calendar_today_outlined,
                           size: 18, color: CouleursApp.bleuNuit),
                       const SizedBox(width: 10),
-                      Text(
-                        DateFormat('EEEE dd MMMM yyyy · HH:mm', 'fr_FR')
-                            .format(_date),
-                        style: TypographieApp.bodyMd(CouleursApp.bleuNuit),
+                      Expanded(
+                        child: Text(
+                          DateFormat('EEEE dd MMMM yyyy · HH:mm', 'fr_FR')
+                              .format(_date),
+                          style: TypographieApp.bodyMd(CouleursApp.bleuNuit),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       const Icon(Icons.edit, size: 14, color: CouleursApp.muted),
                     ],
                   ),

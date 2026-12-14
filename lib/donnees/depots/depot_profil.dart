@@ -134,4 +134,58 @@ class DepotProfil {
   Future<void> mettreAJour(Profil profil) async {
     await _base.update(_base.profils).replace(profil);
   }
+
+   // ───────────────────────────────────────────────
+  // CRUD RESSOURCES
+  // ───────────────────────────────────────────────
+
+  /// Ajoute une ressource (compétence, lien, cv, etc.).
+  Future<int> ajouterRessource(RessourcesCompanion ressource) {
+    return _base.into(_base.ressources).insert(ressource);
+  }
+
+  /// Met à jour une ressource existante.
+  Future<void> mettreAJourRessource(Ressource ressource) {
+    return _base.update(_base.ressources).replace(ressource);
+  }
+
+  /// Supprime une ressource par son id.
+  Future<void> supprimerRessource(int id) {
+    return (_base.delete(_base.ressources)..where((t) => t.id.equals(id))).go();
+  }
+
+  /// Récupère le profil actuel (pour l'id dans les ressources).
+  Future<Profil> obtenirProfilCourant() async {
+    final profils = await (_base.select(_base.profils)..limit(1)).get();
+    return profils.first;
+  }
+
+    // ───────────────────────────────────────────────
+  // MISE À JOUR INFOS PROFIL (depuis l'inscription)
+  // ───────────────────────────────────────────────
+
+  /// Met à jour les infos principales du profil (nom, titre, org, email).
+  Future<void> mettreAJourInfosProfil({
+    required String nomComplet,
+    required String titre,
+    required String organisation,
+    required String email,
+  }) async {
+    final profil = await obtenirOuCreerProfil();
+    await _base.update(_base.profils).replace(profil.copyWith(
+      nomComplet: nomComplet,
+      titre: titre,
+      organisation: organisation,
+      email: email,
+      modifieLe: DateTime.now(),
+    ));
+  }
+
+  /// Vérifie si un profil existe avec cet email.
+  Future<bool> emailExiste(String email) async {
+    final profils = await (_base.select(_base.profils)
+          ..where((t) => t.email.equals(email.trim())))
+        .get();
+    return profils.isNotEmpty;
+  }
 }

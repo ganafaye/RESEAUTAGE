@@ -1,25 +1,30 @@
 import 'package:drift/drift.dart';
+import 'package:intl/intl.dart';
 import '../base_donnees.dart';
 
 class DonneesAccueil {
   final int nombreContacts;
   final int nombreEvenementsAVenir;
-  final Evenement? prochainEvenement;
+  final List<Evenement> prochainsEvenements;
   final List<ActiviteRecente> activites;
 
   DonneesAccueil({
     required this.nombreContacts,
     required this.nombreEvenementsAVenir,
-    this.prochainEvenement,
+    required this.prochainsEvenements,
     required this.activites,
   });
+
+  /// Getter de rétro-compatibilité (premier événement, ou null).
+  Evenement? get prochainEvenement =>
+      prochainsEvenements.isNotEmpty ? prochainsEvenements.first : null;
 }
 
 class ActiviteRecente {
   final String titre;
   final String sousTitre;
   final String temps;
-  final String type; // 'contact', 'rencontre', 'relance', 'evenement'
+  final String type;
 
   ActiviteRecente({
     required this.titre,
@@ -33,14 +38,12 @@ class DepotAccueil {
   final BaseDonnees _base;
   DepotAccueil(this._base);
 
-  /// Insère des données de démo si la base est vide (1 seule fois).
   Future<void> initialiserDemo() async {
     final eventsCount = await _base.select(_base.evenements).get();
     if (eventsCount.isNotEmpty) return;
 
     final now = DateTime.now();
 
-    // ---- Événements ----
     await _base.into(_base.evenements).insert(EvenementsCompanion.insert(
           titre: 'SIPEN 2026',
           dateDebut: DateTime(2026, 12, 18, 9, 0),
@@ -72,7 +75,6 @@ class DepotAccueil {
           categorie: const Value('Professionnel'),
         ));
 
-    // ---- Contacts ----
     final c1 = await _base.into(_base.contacts).insert(ContactsCompanion.insert(
           nomComplet: 'Aïssatou Ndiaye',
           profession: const Value('Développeuse Full Stack'),
@@ -98,7 +100,6 @@ class DepotAccueil {
           creeLe: Value(now.subtract(const Duration(days: 3))),
         ));
 
-    // ---- Rencontres ----
     await _base.into(_base.rencontres).insert(RencontresCompanion.insert(
           contactId: c1,
           dateHeure: now.subtract(const Duration(hours: 3)),
@@ -118,7 +119,6 @@ class DepotAccueil {
           sujets: const Value('Data Engineering'),
         ));
 
-    // ---- Suivis ----
     await _base.into(_base.suivis).insert(SuivisCompanion.insert(
           contactId: c3,
           libelle: 'Partage dataset IA',
@@ -134,27 +134,21 @@ class DepotAccueil {
   Future<DonneesAccueil> chargerTableauDeBord() async {
     final now = DateTime.now();
 
-    // 1. Contacts
     final contacts = await _base.select(_base.contacts).get();
 
-    // 2. Prochain événement
+    // ✨ Jusqu'à 5 prochains événements (pour le carrousel)
     final prochainsEvents = await (_base.select(_base.evenements)
           ..where((t) => t.dateDebut.isBiggerOrEqualValue(now))
           ..orderBy([(t) => OrderingTerm.asc(t.dateDebut)])
-          ..limit(1))
+          ..limit(5))
         .get();
-    final prochainEvenement =
-        prochainsEvents.isNotEmpty ? prochainsEvents.first : null;
 
-    // 3. Nombre d'événements à venir
     final eventsAVenir = await (_base.select(_base.evenements)
           ..where((t) => t.dateDebut.isBiggerOrEqualValue(now)))
         .get();
 
-    // 4. Activités récentes (4 items max)
     final activites = <ActiviteRecente>[];
 
-    // Dernier contact ajouté
     final derniersContacts = await (_base.select(_base.contacts)
           ..orderBy([(t) => OrderingTerm.desc(t.creeLe)])
           ..limit(1))
@@ -164,12 +158,11 @@ class DepotAccueil {
       activites.add(ActiviteRecente(
         titre: 'Nouveau contact ajouté',
         sousTitre: '${c.nomComplet} · ${c.organisation}',
-        temps: '14:20',
+        temps: _formaterTemps(c.creeLe),
         type: 'contact',
       ));
     }
 
-    // Dernière rencontre
     final dernieresRencontres = await (_base.select(_base.rencontres)
           ..orderBy([(t) => OrderingTerm.desc(t.dateHeure)])
           ..limit(1))
@@ -182,12 +175,11 @@ class DepotAccueil {
       activites.add(ActiviteRecente(
         titre: 'Rencontre enregistrée',
         sousTitre: '${contact.nomComplet} · ${r.contexte}',
-        temps: 'Hier',
+        temps: _formaterTemps(r.dateHeure),
         type: 'rencontre',
       ));
     }
 
-    // Dernier suivi en attente
     final suivis = await (_base.select(_base.suivis)
           ..where((t) => t.statut.equals('en_attente'))
           ..limit(1))
@@ -200,19 +192,18 @@ class DepotAccueil {
       activites.add(ActiviteRecente(
         titre: 'Relance en attente',
         sousTitre: '${contact.nomComplet} · ${s.libelle}',
-        temps: '09 déc.',
+        temps: _formaterTemps(s.echeance ?? s.creeLe),
         type: 'relance',
       ));
     }
 
-    // Prochain événement
-    if (prochainEvenement != null) {
-      final joursRestants =
-          prochainEvenement.dateDebut.difference(now).inDays;
+    if (prochainsEvents.isNotEmpty) {
+      final prochainEvenement = prochainsEvents.first;
+      final joursRestants = prochainEvenement.dateDebut.difference(now).inDays;
       activites.add(ActiviteRecente(
         titre: 'Événement à venir',
         sousTitre: '${prochainEvenement.titre} · J-$joursRestants',
-        temps: '18 déc.',
+        temps: _formaterTemps(prochainEvenement.dateDebut),
         type: 'evenement',
       ));
     }
@@ -220,8 +211,31 @@ class DepotAccueil {
     return DonneesAccueil(
       nombreContacts: contacts.length,
       nombreEvenementsAVenir: eventsAVenir.length,
-      prochainEvenement: prochainEvenement,
+      prochainsEvenements: prochainsEvents,
       activites: activites,
     );
+  }
+
+  /// Formate une date selon sa proximité avec maintenant.
+  String _formaterTemps(DateTime date) {
+    final maintenant = DateTime.now();
+    final aujourdhui =
+        DateTime(maintenant.year, maintenant.month, maintenant.day);
+    final jour = DateTime(date.year, date.month, date.day);
+    final diffJours = jour.difference(aujourdhui).inDays;
+
+    if (diffJours == 0) {
+      return DateFormat('HH:mm').format(date);
+    } else if (diffJours == -1) {
+      return 'Hier';
+    } else if (diffJours == 1) {
+      return 'Demain';
+    } else if (diffJours > -7 && diffJours < 7) {
+      return DateFormat('EEE.', 'fr_FR').format(date);
+    } else if (date.year == maintenant.year) {
+      return DateFormat('dd MMM.', 'fr_FR').format(date);
+    } else {
+      return DateFormat('dd MMM. yy', 'fr_FR').format(date);
+    }
   }
 }

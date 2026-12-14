@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../noyau/composants/avatar_cercle.dart';
 import '../../../noyau/navigation/routeur_app.dart';
+import '../../../noyau/services/preferences_app.dart';
 import '../../../noyau/theme/couleurs_app.dart';
 import '../../../noyau/theme/espacements_app.dart';
 import '../../../noyau/theme/typographie_app.dart';
 
-class EcranOnboardingReseau extends StatelessWidget {
+class EcranOnboardingReseau extends ConsumerWidget {
   const EcranOnboardingReseau({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       backgroundColor: CouleursApp.surface,
       body: SafeArea(
@@ -22,7 +25,7 @@ class EcranOnboardingReseau extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _enTete(context),
+              _enTete(context, ref),
               Expanded(
                 child: Center(
                   child: SingleChildScrollView(
@@ -51,7 +54,7 @@ class EcranOnboardingReseau extends StatelessWidget {
   // ───────────────────────────────────────────────
   // EN-TÊTE : progression + compteur + ignorer
   // ───────────────────────────────────────────────
-  Widget _enTete(BuildContext context) {
+  Widget _enTete(BuildContext context, WidgetRef ref) {
     return Row(
       children: [
         Expanded(
@@ -69,7 +72,11 @@ class EcranOnboardingReseau extends StatelessWidget {
         Text('2/3', style: TypographieApp.monoSm(CouleursApp.muted)),
         const SizedBox(width: 12),
         TextButton(
-          onPressed: () => context.go(RouteurApp.accueil),
+          onPressed: () async {
+            // ✨ Marquer l'onboarding comme vu avant de rediriger
+            await ref.read(preferencesAppProvider).marquerOnboardingVu();
+            if (context.mounted) context.go(RouteurApp.accueil);
+          },
           style: TextButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
             minimumSize: Size.zero,
@@ -174,7 +181,7 @@ class EcranOnboardingReseau extends StatelessWidget {
       child: SizedBox(
         height: 52,
         child: ElevatedButton(
-          onPressed: () => context.go(RouteurApp.onboardingAgenda), // TODO : /onboarding-agenda
+          onPressed: () => context.go(RouteurApp.onboardingAgenda),
           style: ElevatedButton.styleFrom(
             backgroundColor: CouleursApp.accent,
             foregroundColor: CouleursApp.onAccent,
@@ -269,7 +276,7 @@ class _CarteContactDemo extends StatelessWidget {
               ],
             ),
           ),
-          const Icon(Icons.star, color: CouleursApp.coral, size: 20),
+          const Icon(Icons.star, color: CouleursApp.corail, size: 20),
         ],
       ),
     );
@@ -322,7 +329,8 @@ class _CarteContactDemo extends StatelessWidget {
                 Container(
                   width: 2,
                   height: 4,
-                  color: estPremier ? Colors.transparent : CouleursApp.bleuNuit,
+                  color:
+                      estPremier ? Colors.transparent : CouleursApp.bleuNuit,
                 ),
                 // Point
                 Container(
@@ -353,9 +361,11 @@ class _CarteContactDemo extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(dateLabel, style: TypographieApp.monoSm(CouleursApp.muted)),
+                  Text(dateLabel,
+                      style: TypographieApp.monoSm(CouleursApp.muted)),
                   const SizedBox(height: 2),
-                  Text(texte, style: TypographieApp.bodySm(CouleursApp.bleuNuit)),
+                  Text(texte,
+                      style: TypographieApp.bodySm(CouleursApp.bleuNuit)),
                 ],
               ),
             ),

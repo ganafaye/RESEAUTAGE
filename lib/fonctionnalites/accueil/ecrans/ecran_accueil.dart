@@ -3,36 +3,70 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../donnees/base_donnees.dart';
+import '../../../donnees/depots/depot_accueil.dart';
 import '../../../noyau/composants/avatar_cercle.dart';
 import '../../../noyau/navigation/routeur_app.dart';
 import '../../../noyau/theme/couleurs_app.dart';
 import '../../../noyau/theme/espacements_app.dart';
 import '../../../noyau/theme/typographie_app.dart';
+import '../../contacts/controleurs/controleur_contacts.dart';
+import '../../notifications/controleurs/controleur_notifications.dart';
 import '../../profil/controleurs/controleur_profil.dart';
 import '../controleurs/controleur_accueil.dart';
-import '../../../donnees/depots/depot_accueil.dart';
-import '../../../donnees/base_donnees.dart';
 
-class EcranAccueil extends ConsumerWidget {
+class EcranAccueil extends ConsumerStatefulWidget {
   const EcranAccueil({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<EcranAccueil> createState() => _EcranAccueilState();
+}
+
+class _EcranAccueilState extends ConsumerState<EcranAccueil> {
+  final PageController _pageController = PageController();
+  int _currentEventPage = 0;
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final donneesAsync = ref.watch(donneesAccueilProvider);
-    final profilAsync = ref.watch(profilActuelProvider);
+    final compteurs = ref.watch(compteursAccueilProvider);
+
+    // ✨ Reset la page si la liste d'événements change de taille
+    ref.listen(donneesAccueilProvider, (previous, next) {
+      if (previous == null) return;
+      final prevLen = previous.value?.prochainsEvenements.length ?? 0;
+      final nextLen = next.value?.prochainsEvenements.length ?? 0;
+      if (prevLen != nextLen && nextLen > 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_pageController.hasClients && mounted) {
+            _pageController.jumpToPage(0);
+            setState(() => _currentEventPage = 0);
+          }
+        });
+      }
+    });
 
     return Scaffold(
       backgroundColor: CouleursApp.surface,
       body: SafeArea(
         bottom: false,
         child: donneesAsync.when(
+          skipLoadingOnReload: true,
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Center(child: Text('Erreur : $e')),
           data: (donnees) {
-            final prenom =
-                profilAsync.value?.nomComplet.split(' ').first ?? 'Gana';
             return RefreshIndicator(
-              onRefresh: () => ref.refresh(donneesAccueilProvider.future),
+              onRefresh: () async {
+                ref.invalidate(donneesAccueilProvider);
+                ref.invalidate(listeContactsProvider);
+                await Future.delayed(const Duration(milliseconds: 300));
+              },
               color: CouleursApp.bleuNuit,
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -41,10 +75,10 @@ class EcranAccueil extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _enTete(context, ref),
-                    _hero(context, donnees.prochainEvenement),
+                    _enTete(context),
+                    _hero(context, donnees.prochainsEvenements),
                     _piliers(context, donnees),
-                    _miniApps(context),
+                    _miniApps(context, compteurs),
                     _journal(context, donnees.activites),
                   ],
                 ),
@@ -57,14 +91,16 @@ class EcranAccueil extends ConsumerWidget {
   }
 
   // ───────────────────────────────────────────────
-  // EN-TÊTE : Avatar + date + status + icônes
+  // EN-TÊTE
   // ───────────────────────────────────────────────
-  Widget _enTete(BuildContext context, WidgetRef ref) {
+  Widget _enTete(BuildContext context) {
     final profil = ref.watch(profilActuelProvider).value;
     final date = DateTime.now();
     final dateStr =
         DateFormat('EEE. dd MMM. yyyy', 'fr_FR').format(date).toUpperCase();
-    final prenom = profil?.nomComplet.split(' ').first ?? 'Gana';
+    final prenom = (profil?.nomComplet.isNotEmpty ?? false)
+        ? profil!.nomComplet.split(' ').first
+        : 'Gana';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -78,19 +114,14 @@ class EcranAccueil extends ConsumerWidget {
         children: [
           Row(
             children: [
-              AvatarCercle(
-                nom: profil?.nomComplet ?? 'GF',
-                taille: 44,
-              ),
+              AvatarCercle(nom: profil?.nomComplet ?? 'GF', taille: 44),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      dateStr,
-                      style: TypographieApp.monoSm(CouleursApp.muted),
-                    ),
+                    Text(dateStr,
+                        style: TypographieApp.monoSm(CouleursApp.muted)),
                     const SizedBox(height: 2),
                     Row(
                       children: [
@@ -98,25 +129,33 @@ class EcranAccueil extends ConsumerWidget {
                           width: 6,
                           height: 6,
                           decoration: const BoxDecoration(
-                            color: CouleursApp.success, // ✅
+                            color: CouleursApp.success,
                             shape: BoxShape.circle,
                           ),
                         ),
                         const SizedBox(width: 4),
-                        Text(
-                          'Hors ligne prêt',
-                          style:
-                              TypographieApp.labelSm(CouleursApp.success), // ✅
-                        ),
+                        Text('Hors ligne prêt',
+                            style:
+                                TypographieApp.labelSm(CouleursApp.success)),
                       ],
                     ),
                   ],
                 ),
               ),
-              _boutonIcone(
-                  Icons.search, () => context.go(RouteurApp.recherche)),
+              _boutonIcone(Icons.search,
+                  () => context.go(RouteurApp.recherche)),
               const SizedBox(width: 8),
-              _boutonIcone(Icons.notifications_outlined, () {}, badge: true),
+              Consumer(
+                builder: (context, ref, _) {
+                  final nbUrgentes =
+                      ref.watch(nombreNotifsUrgentesProvider).value ?? 0;
+                  return _boutonIcone(
+                    Icons.notifications_outlined,
+                    () => context.go(RouteurApp.notifications),
+                    badge: nbUrgentes > 0,
+                  );
+                },
+              ),
             ],
           ),
           const SizedBox(height: 16),
@@ -164,9 +203,9 @@ class EcranAccueil extends ConsumerWidget {
   }
 
   // ───────────────────────────────────────────────
-  // HERO : prochain événement
+  // HERO : carrousel horizontal d'événements
   // ───────────────────────────────────────────────
-  Widget _hero(BuildContext context, Evenement? event) {
+  Widget _hero(BuildContext context, List<Evenement> events) {
     return Padding(
       padding:
           const EdgeInsets.symmetric(horizontal: EspacementsApp.pageMargin),
@@ -174,21 +213,62 @@ class EcranAccueil extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: 8),
-          Text('PROCHAIN TEMPS FORT',
-              style: TypographieApp.labelSm(CouleursApp.muted)
-                  .copyWith(letterSpacing: 1.5)),
+          Row(
+            children: [
+              Text('PROCHAIN TEMPS FORT',
+                  style: TypographieApp.labelSm(CouleursApp.muted)
+                      .copyWith(letterSpacing: 1.5)),
+              const Spacer(),
+              if (events.length > 1)
+                Text('${_currentEventPage + 1}/${events.length}',
+                    style: TypographieApp.monoSm(CouleursApp.muted)),
+            ],
+          ),
           const SizedBox(height: 8),
-          if (event != null)
-            _carteEvenement(event)
-          else
-            _carteSansEvenement(context),
+          if (events.isEmpty)
+            _carteSansEvenement(context)
+          else ...[
+            SizedBox(
+              height: 250, // ✨ Réduit de 300 → 240
+              child: PageView.builder(
+                controller: _pageController,
+                clipBehavior: Clip.none,
+                itemCount: events.length,
+                onPageChanged: (i) => setState(() => _currentEventPage = i),
+                itemBuilder: (_, i) => _carteEvenement(context, events[i]),
+              ),
+            ),
+            if (events.length > 1) ...[
+              const SizedBox(height: 12),
+              _indicateursPage(events.length),
+            ],
+          ],
           const SizedBox(height: EspacementsApp.section),
         ],
       ),
     );
   }
 
-  Widget _carteEvenement(Evenement event) {
+  Widget _indicateursPage(int total) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: List.generate(total, (i) {
+        final actif = i == _currentEventPage;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          margin: const EdgeInsets.symmetric(horizontal: 3),
+          width: actif ? 20 : 6,
+          height: 6,
+          decoration: BoxDecoration(
+            color: actif ? CouleursApp.bleuNuit : CouleursApp.outline,
+            borderRadius: BorderRadius.circular(3),
+          ),
+        );
+      }),
+    );
+  }
+
+  Widget _carteEvenement(BuildContext context, Evenement event) {
     final date = DateFormat('dd MMM. yyyy', 'fr_FR')
         .format(event.dateDebut)
         .toUpperCase();
@@ -196,7 +276,7 @@ class EcranAccueil extends ConsumerWidget {
     final heureFin = DateFormat('HH:mm').format(event.dateFin);
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16), // ✨ Réduit de 20 → 16
       decoration: BoxDecoration(
         color: CouleursApp.bleuNuit,
         borderRadius: BorderRadius.circular(EspacementsApp.rLg),
@@ -239,31 +319,42 @@ class EcranAccueil extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10), // ✨ Réduit de 12 → 10
           Text(event.titre,
-              style: TypographieApp.headlineLg(CouleursApp.ivoire)),
+              style: TypographieApp.headlineLg(CouleursApp.ivoire),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis),
           const SizedBox(height: 4),
           Text(event.description,
               style: TypographieApp.bodyMd(
-                  CouleursApp.ivoire.withValues(alpha: 0.8))),
-          const SizedBox(height: 16),
+                  CouleursApp.ivoire.withValues(alpha: 0.8)),
+              maxLines: 2, // ✨ Réduit de 3 → 2
+              overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 12), // ✨ Réduit de 16 → 12
           const Divider(color: CouleursApp.primaryContainer, height: 1),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8), // ✨ Réduit de 12 → 8
           Row(
             children: [
               const Icon(Icons.location_on,
                   size: 16, color: CouleursApp.vertElectrique),
               const SizedBox(width: 6),
-              Text(event.lieu,
-                  style: TypographieApp.bodySm(CouleursApp.ivoire)),
-              const Spacer(),
+              Expanded(
+                child: Text(event.lieu,
+                    style: TypographieApp.bodySm(CouleursApp.ivoire),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
+              ),
+              const SizedBox(width: 8),
               TextButton(
-                onPressed: () {},
+                onPressed: () =>
+                    context.go('${RouteurApp.agendaDetail}/${event.id}'),
                 style: TextButton.styleFrom(
                   backgroundColor: CouleursApp.vertElectrique,
                   foregroundColor: CouleursApp.onAccent,
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  minimumSize: const Size(0, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(EspacementsApp.rSm),
                     side: const BorderSide(color: CouleursApp.bleuNuit),
@@ -315,7 +406,7 @@ class EcranAccueil extends ConsumerWidget {
   }
 
   // ───────────────────────────────────────────────
-  // PILIERS (Mon Réseau / Mon Agenda)
+  // PILIERS
   // ───────────────────────────────────────────────
   Widget _piliers(BuildContext context, DonneesAccueil donnees) {
     return Padding(
@@ -324,11 +415,17 @@ class EcranAccueil extends ConsumerWidget {
       child: Row(
         children: [
           Expanded(
-            child: _carteReseau(donnees.nombreContacts),
+            child: GestureDetector(
+              onTap: () => context.go(RouteurApp.reseau),
+              child: _carteReseau(donnees.nombreContacts),
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: _carteAgenda(donnees.nombreEvenementsAVenir),
+            child: GestureDetector(
+              onTap: () => context.go(RouteurApp.agenda),
+              child: _carteAgenda(donnees),
+            ),
           ),
         ],
       ),
@@ -336,6 +433,9 @@ class EcranAccueil extends ConsumerWidget {
   }
 
   Widget _carteReseau(int count) {
+    final contacts = ref.watch(listeContactsProvider).value ?? [];
+    final top3 = contacts.take(3).toList();
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -365,7 +465,7 @@ class EcranAccueil extends ConsumerWidget {
               color: CouleursApp.accent,
               borderRadius: BorderRadius.circular(EspacementsApp.rXs),
             ),
-            child: Text('+8 cette semaine',
+            child: Text('+${top3.length} récents',
                 style: TypographieApp.labelSm(CouleursApp.onAccent)
                     .copyWith(fontSize: 10)),
           ),
@@ -374,20 +474,25 @@ class EcranAccueil extends ConsumerWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              const SizedBox(
-                height: 24,
-                width: 60,
-                child: Stack(
-                  children: [
-                    Positioned(
-                        left: 0, child: AvatarCercle(nom: 'A', taille: 24)),
-                    Positioned(
-                        left: 16, child: AvatarCercle(nom: 'M', taille: 24)),
-                    Positioned(
-                        left: 32, child: AvatarCercle(nom: 'F', taille: 24)),
-                  ],
-                ),
-              ),
+              if (top3.isNotEmpty)
+                SizedBox(
+                  height: 24,
+                  width: (top3.length * 16.0) + 8,
+                  child: Stack(
+                    children: [
+                      for (int i = 0; i < top3.length; i++)
+                        Positioned(
+                          left: i * 16.0,
+                          child: AvatarCercle(
+                            nom: top3[i].nomComplet,
+                            taille: 24,
+                          ),
+                        ),
+                    ],
+                  ),
+                )
+              else
+                const SizedBox(height: 24),
               const Spacer(),
               Text('Explorer',
                   style: TypographieApp.labelSm(CouleursApp.bleuNuit)),
@@ -398,7 +503,17 @@ class EcranAccueil extends ConsumerWidget {
     );
   }
 
-  Widget _carteAgenda(int count) {
+  Widget _carteAgenda(DonneesAccueil donnees) {
+    final prochain = donnees.prochainEvenement;
+    final texteProchain = prochain != null
+        ? '${DateFormat('dd MMM.', 'fr_FR').format(prochain.dateDebut)} · ${prochain.titre}'
+        : 'Aucun événement à venir';
+    final moisStr = prochain != null
+        ? DateFormat('MMM yyyy', 'fr_FR')
+            .format(prochain.dateDebut)
+            .toUpperCase()
+        : DateFormat('MMM yyyy', 'fr_FR').format(DateTime.now()).toUpperCase();
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -420,9 +535,9 @@ class EcranAccueil extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 16),
-          Text('$count à venir',
+          Text('${donnees.nombreEvenementsAVenir} à venir',
               style: TypographieApp.headlineLg(CouleursApp.bleuNuit)),
-          Text('Demain 10:00 · Atelier Dev Logiciel',
+          Text(texteProchain,
               style: TypographieApp.bodySm(CouleursApp.muted),
               maxLines: 2,
               overflow: TextOverflow.ellipsis),
@@ -431,7 +546,7 @@ class EcranAccueil extends ConsumerWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              Text('DÉC 2026', style: TypographieApp.monoSm(CouleursApp.muted)),
+              Text(moisStr, style: TypographieApp.monoSm(CouleursApp.muted)),
               const Spacer(),
               Text('Voir l\'agenda',
                   style: TypographieApp.labelSm(CouleursApp.bleuNuit)),
@@ -445,7 +560,7 @@ class EcranAccueil extends ConsumerWidget {
   // ───────────────────────────────────────────────
   // MINI-APPS
   // ───────────────────────────────────────────────
-  Widget _miniApps(BuildContext context) {
+  Widget _miniApps(BuildContext context, CompteursAccueil compteurs) {
     return Padding(
       padding: const EdgeInsets.symmetric(
           horizontal: EspacementsApp.pageMargin, vertical: 24),
@@ -473,14 +588,14 @@ class EcranAccueil extends ConsumerWidget {
               _miniApp(
                 icone: Icons.badge_outlined,
                 titre: 'Mon profil',
-                sousTitre: 'Master 2 SI',
+                sousTitre: 'Voir mon identité',
                 fondIcone: CouleursApp.bleuNuit,
                 onTap: () => context.go(RouteurApp.profil),
               ),
               _miniApp(
                 icone: Icons.qr_code_scanner,
                 titre: 'Scanner',
-                sousTitre: '2 cartes à valider',
+                sousTitre: 'Importer un contact',
                 fondIcone: CouleursApp.vertElectrique,
                 fond: CouleursApp.accentSoft,
                 onTap: () => context.go(RouteurApp.scanner),
@@ -488,14 +603,18 @@ class EcranAccueil extends ConsumerWidget {
               _miniApp(
                 icone: Icons.favorite_border,
                 titre: 'Rencontres',
-                sousTitre: '3 récentes',
+                sousTitre: compteurs.rencontresSemaine > 0
+                    ? '${compteurs.rencontresSemaine} cette semaine'
+                    : 'Aucune cette semaine',
                 fondIcone: CouleursApp.primaryContainer,
                 onTap: () => context.go(RouteurApp.rencontres),
               ),
               _miniApp(
                 icone: Icons.schedule_send,
                 titre: 'Suivis',
-                sousTitre: '2 en attente',
+                sousTitre: compteurs.suivisEnAttente > 0
+                    ? '${compteurs.suivisEnAttente} en attente'
+                    : 'Aucun en attente',
                 fondIcone: CouleursApp.corail,
                 fond: CouleursApp.coralSoft,
                 onTap: () => context.go(RouteurApp.suivis),
@@ -561,7 +680,7 @@ class EcranAccueil extends ConsumerWidget {
   }
 
   // ───────────────────────────────────────────────
-  // JOURNAL D'ACTIVITÉ
+  // JOURNAL
   // ───────────────────────────────────────────────
   Widget _journal(BuildContext context, List<ActiviteRecente> activites) {
     return Padding(
@@ -576,7 +695,7 @@ class EcranAccueil extends ConsumerWidget {
               Text('Journal d\'activité',
                   style: TypographieApp.titleMd(CouleursApp.bleuNuit)),
               TextButton(
-                onPressed: () {},
+                onPressed: () => context.go(RouteurApp.rencontres),
                 child: Text('Tout voir',
                     style: TypographieApp.labelSm(CouleursApp.muted)
                         .copyWith(decoration: TextDecoration.underline)),
@@ -584,22 +703,48 @@ class EcranAccueil extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Container(
-            decoration: BoxDecoration(
-              color: CouleursApp.surfaceCard,
-              borderRadius: BorderRadius.circular(EspacementsApp.rMd),
-              border: Border.all(color: CouleursApp.outline),
-            ),
-            child: Column(
-              children: [
-                for (int i = 0; i < activites.length; i++) ...[
-                  _ligneJournal(activites[i]),
-                  if (i < activites.length - 1)
-                    const Divider(height: 1, color: CouleursApp.outline),
+          if (activites.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: CouleursApp.surfaceCard,
+                borderRadius: BorderRadius.circular(EspacementsApp.rMd),
+                border: Border.all(color: CouleursApp.outline),
+              ),
+              child: Column(
+                children: [
+                  const Icon(Icons.inbox_outlined,
+                      size: 32, color: CouleursApp.grisBleute),
+                  const SizedBox(height: 8),
+                  Text('Aucune activité récente',
+                      style: TypographieApp.labelLg(CouleursApp.bleuNuit)),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Ajoutez un contact ou enregistrez une rencontre pour démarrer.',
+                    textAlign: TextAlign.center,
+                    style: TypographieApp.bodySm(CouleursApp.muted),
+                  ),
                 ],
-              ],
+              ),
+            )
+          else
+            Container(
+              decoration: BoxDecoration(
+                color: CouleursApp.surfaceCard,
+                borderRadius: BorderRadius.circular(EspacementsApp.rMd),
+                border: Border.all(color: CouleursApp.outline),
+              ),
+              child: Column(
+                children: [
+                  for (int i = 0; i < activites.length; i++) ...[
+                    _ligneJournal(activites[i]),
+                    if (i < activites.length - 1)
+                      const Divider(height: 1, color: CouleursApp.outline),
+                  ],
+                ],
+              ),
             ),
-          ),
           const SizedBox(height: 40),
         ],
       ),

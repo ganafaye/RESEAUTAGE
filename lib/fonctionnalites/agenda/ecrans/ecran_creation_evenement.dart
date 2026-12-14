@@ -4,8 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../donnees/base_donnees.dart';
 import '../../../noyau/navigation/routeur_app.dart';
-import '../../../donnees/base_donnees.dart'; // ✨ AJOUT : pour EvenementsCompanion
 import '../../../noyau/theme/couleurs_app.dart';
 import '../../../noyau/theme/espacements_app.dart';
 import '../../../noyau/theme/typographie_app.dart';
@@ -25,7 +25,7 @@ class _EcranCreationEvenementState
   final _titreCtrl = TextEditingController();
   final _lieuCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
-  
+
   DateTime _dateDebut = DateTime.now().add(const Duration(days: 1));
   DateTime _dateFin = DateTime.now().add(const Duration(days: 1, hours: 2));
   String _categorie = 'Professionnel';
@@ -48,17 +48,22 @@ class _EcranCreationEvenementState
     );
     if (date == null) return;
 
+    if (!mounted) return; // ✨ FIX : évite le warning BuildContext across async gaps
+
     final heure = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(estDebut ? _dateDebut : _dateFin),
     );
     if (heure == null) return;
 
-    final nouvelleDate = DateTime(date.year, date.month, date.day, heure.hour, heure.minute);
+    final nouvelleDate = DateTime(
+        date.year, date.month, date.day, heure.hour, heure.minute);
     setState(() {
       if (estDebut) {
         _dateDebut = nouvelleDate;
-        if (_dateFin.isBefore(_dateDebut)) _dateFin = _dateDebut.add(const Duration(hours: 2));
+        if (_dateFin.isBefore(_dateDebut)) {
+          _dateFin = _dateDebut.add(const Duration(hours: 2));
+        }
       } else {
         _dateFin = nouvelleDate;
       }
@@ -67,11 +72,13 @@ class _EcranCreationEvenementState
 
   Future<void> _enregistrer() async {
     if (_titreCtrl.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Le titre est obligatoire')));
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Le titre est obligatoire')));
       return;
     }
     if (_dateFin.isBefore(_dateDebut)) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('La date de fin doit être après le début')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('La date de fin doit être après le début')));
       return;
     }
 
@@ -80,7 +87,7 @@ class _EcranCreationEvenementState
     final depot = ref.read(depotEvenementProvider);
     final multiJours = _dateDebut.day != _dateFin.day;
 
-    // 1. Enregistrement en base
+    // 1. Enregistrement de l'événement
     final id = await depot.ajouterEvenement(EvenementsCompanion.insert(
       titre: _titreCtrl.text.trim(),
       dateDebut: _dateDebut,
@@ -91,13 +98,22 @@ class _EcranCreationEvenementState
       multiJours: drift.Value(multiJours),
     ));
 
-    // 2. Programmation du rappel (1 heure avant)
+    // 2. Création du rappel (1 heure avant)
     final rappelDate = _dateDebut.subtract(const Duration(hours: 1));
     if (rappelDate.isAfter(DateTime.now())) {
+      // ✨ FIX : message doit être wrappé dans drift.Value
+      await depot.ajouterRappel(RappelsCompanion.insert(
+        evenementId: id,
+        planifieA: rappelDate,
+        message: drift.Value(
+            'Rappel : ${_titreCtrl.text.trim()} commence dans 1 heure'),
+      ));
+
       await ServiceNotifications.instance.planifier(
         id: id,
         titre: 'Rappel : ${_titreCtrl.text.trim()}',
-        corps: 'Votre événement commence dans 1 heure à ${_lieuCtrl.text.trim()}.',
+        corps:
+            'Votre événement commence dans 1 heure à ${_lieuCtrl.text.trim()}.',
         quand: rappelDate,
       );
     }
@@ -110,7 +126,9 @@ class _EcranCreationEvenementState
     return Scaffold(
       backgroundColor: CouleursApp.surface,
       appBar: AppBar(
-        leading: IconButton(icon: const Icon(Icons.close), onPressed: () => context.go(RouteurApp.agenda)),
+        leading: IconButton(
+            icon: const Icon(Icons.close),
+            onPressed: () => context.go(RouteurApp.agenda)),
         title: const Text('Nouvel événement'),
       ),
       body: SingleChildScrollView(
@@ -123,7 +141,8 @@ class _EcranCreationEvenementState
               const SizedBox(height: 12),
               _champ('Lieu', 'Ex. CICAD, Dakar', _lieuCtrl),
               const SizedBox(height: 12),
-              _champ('Description', 'Détails de l\'événement...', _descCtrl, maxLines: 3),
+              _champ('Description', 'Détails de l\'événement...', _descCtrl,
+                  maxLines: 3),
             ]),
             _section('2. Catégorie', [
               Wrap(
@@ -136,8 +155,11 @@ class _EcranCreationEvenementState
                     onSelected: (val) => setState(() => _categorie = cat),
                     selectedColor: CouleursApp.vertElectrique,
                     backgroundColor: CouleursApp.surfaceCard,
-                    labelStyle: TypographieApp.labelSm(actif ? CouleursApp.bleuNuit : CouleursApp.muted),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(EspacementsApp.rFull)),
+                    labelStyle: TypographieApp.labelSm(
+                        actif ? CouleursApp.bleuNuit : CouleursApp.muted),
+                    shape: RoundedRectangleBorder(
+                        borderRadius:
+                            BorderRadius.circular(EspacementsApp.rFull)),
                   );
                 }).toList(),
               )
@@ -157,12 +179,19 @@ class _EcranCreationEvenementState
                   foregroundColor: CouleursApp.onAccent,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(EspacementsApp.rSm),
-                    side: const BorderSide(color: CouleursApp.bleuNuit, width: 1.5),
+                    side: const BorderSide(
+                        color: CouleursApp.bleuNuit, width: 1.5),
                   ),
                 ),
-                child: _chargement 
-                    ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: CouleursApp.bleuNuit))
-                    : Text('Créer l\'événement', style: TypographieApp.labelLg(CouleursApp.onAccent).copyWith(fontWeight: FontWeight.w700)),
+                child: _chargement
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: CouleursApp.bleuNuit))
+                    : Text('Créer l\'événement',
+                        style: TypographieApp.labelLg(CouleursApp.onAccent)
+                            .copyWith(fontWeight: FontWeight.w700)),
               ),
             ),
             const SizedBox(height: 40),
@@ -184,7 +213,9 @@ class _EcranCreationEvenementState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(titre, style: TypographieApp.titleMd(CouleursApp.bleuNuit).copyWith(fontSize: 14)),
+          Text(titre,
+              style: TypographieApp.titleMd(CouleursApp.bleuNuit)
+                  .copyWith(fontSize: 14)),
           const SizedBox(height: 12),
           ...children,
         ],
@@ -192,11 +223,14 @@ class _EcranCreationEvenementState
     );
   }
 
-  Widget _champ(String label, String hint, TextEditingController controller, {int maxLines = 1}) {
+  Widget _champ(String label, String hint, TextEditingController controller,
+      {int maxLines = 1}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: TypographieApp.labelSm(CouleursApp.muted).copyWith(fontSize: 10)),
+        Text(label,
+            style: TypographieApp.labelSm(CouleursApp.muted)
+                .copyWith(fontSize: 10)),
         const SizedBox(height: 4),
         TextField(
           controller: controller,
@@ -205,10 +239,17 @@ class _EcranCreationEvenementState
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: TypographieApp.bodyMd(CouleursApp.grisBleute),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: CouleursApp.outline)),
-            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: CouleursApp.outline)),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: CouleursApp.bleuNuit)),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: CouleursApp.outline)),
+            enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: CouleursApp.outline)),
+            focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: CouleursApp.bleuNuit)),
           ),
         ),
       ],
@@ -220,11 +261,16 @@ class _EcranCreationEvenementState
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: CouleursApp.surfaceSubtle, borderRadius: BorderRadius.circular(8), border: Border.all(color: CouleursApp.outline)),
+        decoration: BoxDecoration(
+            color: CouleursApp.surfaceSubtle,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: CouleursApp.outline)),
         child: Row(
           children: [
-            Text('$label : ', style: TypographieApp.labelSm(CouleursApp.muted)),
-            Text(DateFormat('dd MMM yyyy · HH:mm', 'fr_FR').format(date), style: TypographieApp.bodyMd(CouleursApp.bleuNuit)),
+            Text('$label : ',
+                style: TypographieApp.labelSm(CouleursApp.muted)),
+            Text(DateFormat('dd MMM yyyy · HH:mm', 'fr_FR').format(date),
+                style: TypographieApp.bodyMd(CouleursApp.bleuNuit)),
             const Spacer(),
             const Icon(Icons.edit, size: 14, color: CouleursApp.muted),
           ],
