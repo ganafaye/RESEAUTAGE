@@ -101,7 +101,9 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
             r.rencontre.sujets.toLowerCase().contains(q) ||
             r.rencontre.contexte.toLowerCase().contains(q) ||
             r.rencontre.lieu.toLowerCase().contains(q) ||
-            r.rencontre.prochaineAction.toLowerCase().contains(q);
+            r.rencontre.prochaineAction.toLowerCase().contains(q) ||
+            // ✨ NEW : recherche aussi dans les libellés de suivi
+            r.suivis.any((s) => s.libelle.toLowerCase().contains(q));
       }).toList();
     }
 
@@ -112,9 +114,11 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
         result = result.where((r) => r.contact.favori).toList();
         break;
       case 2:
-        // Avec suivi : prochaineAction non vide
+        // ✨ NEW : Avec suivi → suivi en attente OU prochaineAction définie
         result = result
-            .where((r) => r.rencontre.prochaineAction.trim().isNotEmpty)
+            .where((r) =>
+                r.suivisEnAttente.isNotEmpty ||
+                r.rencontre.prochaineAction.trim().isNotEmpty)
             .toList();
         break;
       case 3:
@@ -195,7 +199,7 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
   }
 
   // ───────────────────────────────────────────────
-  // RECHERCHE (vrai TextField)
+  // RECHERCHE
   // ───────────────────────────────────────────────
   Widget _barreRecherche() {
     return Padding(
@@ -244,7 +248,7 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
   }
 
   // ───────────────────────────────────────────────
-  // FILTRES (cliquables)
+  // FILTRES
   // ───────────────────────────────────────────────
   Widget _filtres() {
     final actif = ref.watch(filtreRencontresProvider);
@@ -332,7 +336,7 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
   }
 
   // ───────────────────────────────────────────────
-  // ITEM TIMELINE (avec favori cliquable)
+  // ITEM TIMELINE
   // ───────────────────────────────────────────────
   Widget _itemTimeline(
     BuildContext context,
@@ -343,15 +347,19 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
         .format(r.rencontre.dateHeure)
         .toUpperCase();
 
-    // Point coloré intelligent :
-    //  - Vert si contact favori
-    //  - Corail si prochaine action en attente
-    //  - Bleu nuit sinon
+    // ✨ NEW : point coloré basé sur le VRAI statut des suivis
+    //  - Vert électrique : contact favori
+    //  - Corail : au moins un suivi en retard
+    //  - Corail doux/atténué : suivi en attente (pas encore en retard)
+    //  - Bleu nuit : rien
     Color couleurPoint;
     if (r.contact.favori) {
       couleurPoint = CouleursApp.vertElectrique;
-    } else if (r.rencontre.prochaineAction.trim().isNotEmpty) {
+    } else if (r.aSuiviEnRetard) {
       couleurPoint = CouleursApp.corail;
+    } else if (r.suivisEnAttente.isNotEmpty ||
+        r.rencontre.prochaineAction.trim().isNotEmpty) {
+      couleurPoint = CouleursApp.corail.withValues(alpha: 0.5);
     } else {
       couleurPoint = CouleursApp.bleuNuit;
     }
@@ -392,7 +400,6 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
           // Carte
           Expanded(
             child: GestureDetector(
-              // Tap → fiche du contact
               onTap: () => context
                   .go('${RouteurApp.detailContact}/${r.contact.id}'),
               child: Container(
@@ -452,7 +459,6 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
                             ],
                           ),
                         ),
-                        // ⭐ ÉTOILE FAVORI CLIQUABLE
                         GestureDetector(
                           onTap: () async {
                             await toggleFavori(ref, r.contact);
@@ -478,53 +484,162 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
                       'Sujets : ${r.rencontre.sujets}',
                       style: TypographieApp.bodySm(CouleursApp.bleuNuit),
                     ),
-                    const SizedBox(height: 12),
-                    const Divider(color: CouleursApp.outline, height: 1),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Text(
-                          'Suivi : ',
-                          style: TypographieApp.labelSm(CouleursApp.muted)
-                              .copyWith(fontSize: 11),
-                        ),
-                        Expanded(
-                          child: Text(
-                            r.rencontre.prochaineAction.isEmpty
-                                ? 'Aucune action'
-                                : r.rencontre.prochaineAction,
-                            style: TypographieApp.labelSm(
-                                    CouleursApp.bleuNuit)
-                                .copyWith(fontSize: 11),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (r.rencontre.prochaineAction.trim().isNotEmpty)
-                          GestureDetector(
-                            // Bouton Relancer cliquable
-                            onTap: () =>
-                                _ouvrirBottomSheetRelance(context, r.contact),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 4, vertical: 2),
-                              child: Text(
-                                'Relancer',
-                                style: TypographieApp.labelSm(
-                                        CouleursApp.bleuNuit)
-                                    .copyWith(
-                                  fontSize: 11,
-                                  decoration: TextDecoration.underline,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
+                    // ✨ NEW : section Suivi(s) — vraie source Suivi
+                    ..._sectionSuivis(context, r),
                   ],
                 ),
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ───────────────────────────────────────────────
+  // ✨ SECTION SUIVIS (vraie source : table Suivi)
+  // ───────────────────────────────────────────────
+  List<Widget> _sectionSuivis(BuildContext context, RencontreAvecContact r) {
+    // Cas 1 : Le contact a des suivis en attente
+    if (r.suivisEnAttente.isNotEmpty) {
+      return [
+        const SizedBox(height: 12),
+        const Divider(color: CouleursApp.outline, height: 1),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Icon(
+              r.aSuiviEnRetard
+                  ? Icons.warning_amber_rounded
+                  : Icons.schedule_send,
+              size: 14,
+              color: r.aSuiviEnRetard
+                  ? CouleursApp.corail
+                  : CouleursApp.bleuNuit,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              r.suivisEnAttente.length > 1
+                  ? '${r.suivisEnAttente.length} suivis en attente'
+                  : 'Suivi en attente',
+              style: TypographieApp.labelSm(CouleursApp.bleuNuit)
+                  .copyWith(fontSize: 11, fontWeight: FontWeight.w700),
+            ),
+            const Spacer(),
+            if (r.aSuiviEnRetard)
+              const BadgeStatut(texte: 'En retard', type: TypeBadge.corail),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ...r.suivisEnAttente.take(2).map((s) => _ligneSuivi(s)),
+        if (r.suivisEnAttente.length > 2)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              '+ ${r.suivisEnAttente.length - 2} autre${r.suivisEnAttente.length - 2 > 1 ? 's' : ''}',
+              style: TypographieApp.labelSm(CouleursApp.muted)
+                  .copyWith(fontSize: 10),
+            ),
+          ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerRight,
+          child: GestureDetector(
+            onTap: () => _ouvrirBottomSheetRelance(context, r.contact),
+            child: Text(
+              'Relancer',
+              style: TypographieApp.labelSm(CouleursApp.bleuNuit).copyWith(
+                fontSize: 11,
+                decoration: TextDecoration.underline,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      ];
+    }
+
+    // Cas 2 : Pas de suivi mais prochaineAction définie (fallback)
+    if (r.rencontre.prochaineAction.trim().isNotEmpty) {
+      return [
+        const SizedBox(height: 12),
+        const Divider(color: CouleursApp.outline, height: 1),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Text(
+              'Suivi : ',
+              style: TypographieApp.labelSm(CouleursApp.muted)
+                  .copyWith(fontSize: 11),
+            ),
+            Expanded(
+              child: Text(
+                r.rencontre.prochaineAction,
+                style: TypographieApp.labelSm(CouleursApp.bleuNuit)
+                    .copyWith(fontSize: 11),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            GestureDetector(
+              onTap: () => _ouvrirBottomSheetRelance(context, r.contact),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: Text(
+                  'Relancer',
+                  style: TypographieApp.labelSm(CouleursApp.bleuNuit)
+                      .copyWith(
+                    fontSize: 11,
+                    decoration: TextDecoration.underline,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ];
+    }
+
+    // Cas 3 : Rien
+    return [];
+  }
+
+  Widget _ligneSuivi(Suivi s) {
+    final enRetard =
+        s.echeance != null && s.echeance!.isBefore(DateTime.now());
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Icon(
+            enRetard ? Icons.warning_amber_rounded : Icons.schedule,
+            size: 14,
+            color: enRetard ? CouleursApp.corail : CouleursApp.bleuNuit,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.libelle,
+                  style: TypographieApp.labelSm(CouleursApp.bleuNuit)
+                      .copyWith(fontSize: 11, fontWeight: FontWeight.w600),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (s.echeance != null)
+                  Text(
+                    enRetard
+                        ? 'Échéance passée : ${DateFormat('dd MMM.', 'fr_FR').format(s.echeance!).toLowerCase()}'
+                        : 'Prévu : ${DateFormat('dd MMM. HH:mm', 'fr_FR').format(s.echeance!)}',
+                    style: TypographieApp.labelSm(
+                      enRetard ? CouleursApp.corail : CouleursApp.muted,
+                    ).copyWith(fontSize: 10),
+                  ),
+              ],
             ),
           ),
         ],

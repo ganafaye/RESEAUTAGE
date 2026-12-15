@@ -1,21 +1,43 @@
 import 'package:drift/drift.dart';
 import '../base_donnees.dart';
 
-/// Objet composite pour lier une rencontre à son contact.
+/// Objet composite pour lier une rencontre à son contact + les suivis du contact.
 class RencontreAvecContact {
   final Rencontre rencontre;
   final Contact contact;
-  RencontreAvecContact(this.rencontre, this.contact);
+  final List<Suivi> suivis; // Suivis du CONTACT (pas de la rencontre)
+
+  RencontreAvecContact(this.rencontre, this.contact, {this.suivis = const []});
+
+  /// Suivis en attente, triés par échéance (les plus urgents d'abord).
+  List<Suivi> get suivisEnAttente {
+    final enAttente = suivis.where((s) => s.statut == 'en_attente').toList();
+    enAttente.sort((a, b) {
+      if (a.echeance == null) return 1;
+      if (b.echeance == null) return -1;
+      return a.echeance!.compareTo(b.echeance!);
+    });
+    return enAttente;
+  }
+
+  /// Y a-t-il au moins un suivi en retard ?
+  bool get aSuiviEnRetard {
+    final maintenant = DateTime.now();
+    return suivisEnAttente.any(
+        (s) => s.echeance != null && s.echeance!.isBefore(maintenant));
+  }
 }
 
 class DepotRencontre {
   final BaseDonnees _base;
   DepotRencontre(this._base);
 
-  /// Stream des rencontres avec les infos du contact (via une jointure).
+  /// Stream des rencontres avec contact (SANS suivis — les suivis sont
+  /// ajoutés par composition dans le contrôleur pour rester réactif).
   Stream<List<RencontreAvecContact>> ecouterRencontres() {
     final query = _base.select(_base.rencontres).join([
-      innerJoin(_base.contacts, _base.contacts.id.equalsExp(_base.rencontres.contactId)),
+      innerJoin(
+          _base.contacts, _base.contacts.id.equalsExp(_base.rencontres.contactId)),
     ])..orderBy([OrderingTerm.desc(_base.rencontres.dateHeure)]);
 
     return query.watch().map((rows) {
