@@ -55,4 +55,15 @@ class DepotSuivi {
   Future<void> supprimerSuivi(int id) {
     return (_base.delete(_base.suivis)..where((t) => t.id.equals(id))).go();
   }
+
+    /// Récupère un suivi par son id.
+  Future<Suivi?> obtenirSuivi(int id) {
+    return (_base.select(_base.suivis)..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+  }
+
+  /// Met à jour un suivi existant.
+  Future<void> mettreAJourSuivi(Suivi suivi) {
+    return _base.update(_base.suivis).replace(suivi);
+  }
 }

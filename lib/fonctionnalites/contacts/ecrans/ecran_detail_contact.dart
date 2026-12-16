@@ -184,12 +184,13 @@ class EcranDetailContact extends ConsumerWidget {
               ),
             ),
           ),
-          // Bouton Supprimer
+          // ✨ Bouton Modifier (remplace la corbeille)
           Positioned(
             top: -10,
             right: -10,
             child: GestureDetector(
-              onTap: () => _confirmerSuppression(context, ref, contact),
+              onTap: () => context
+                  .go('${RouteurApp.detailContact}/${contact.id}/edition'),
               child: Container(
                 width: 36,
                 height: 36,
@@ -198,8 +199,8 @@ class EcranDetailContact extends ConsumerWidget {
                   shape: BoxShape.circle,
                   border: Border.all(color: CouleursApp.outline),
                 ),
-                child: const Icon(Icons.delete_outline,
-                    size: 18, color: CouleursApp.corail),
+                child: const Icon(Icons.edit_outlined,
+                    size: 18, color: CouleursApp.bleuNuit),
               ),
             ),
           ),
@@ -209,44 +210,7 @@ class EcranDetailContact extends ConsumerWidget {
   }
 
   // ───────────────────────────────────────────────
-  // CONFIRMATION SUPPRESSION
-  // ───────────────────────────────────────────────
-  void _confirmerSuppression(
-      BuildContext context, WidgetRef ref, Contact contact) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(EspacementsApp.rMd)),
-        title: const Text('Supprimer le contact ?'),
-        content: Text(
-          'Le contact "${contact.nomComplet}" sera définitivement supprimé, ainsi que ses rencontres et suivis associés. Cette action est irréversible.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Annuler'),
-          ),
-          TextButton(
-            onPressed: () async {
-              await ref
-                  .read(depotContactProvider)
-                  .supprimerContactAvecDonnees(contact.id);
-              if (context.mounted) {
-                Navigator.pop(ctx);
-                context.go(RouteurApp.reseau);
-              }
-            },
-            child: const Text('Supprimer',
-                style: TextStyle(color: CouleursApp.corail)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ───────────────────────────────────────────────
-  // ACTIONS RAPIDES (dynamiques + URL propres)
+  // ACTIONS RAPIDES
   // ───────────────────────────────────────────────
   Widget _actionsRapides(BuildContext context, Contact contact) {
     final actions = <Widget>[];
@@ -349,7 +313,6 @@ class EcranDetailContact extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // En-tête : titre + bouton "+ Suivi" toujours visible
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -364,7 +327,6 @@ class EcranDetailContact extends ConsumerWidget {
                   ),
                   GestureDetector(
                     onTap: () {
-                      // Pré-sélectionner ce contact dans le formulaire
                       ref
                           .read(contactPreSelectionneSuiviProvider.notifier)
                           .state = contact;
@@ -394,7 +356,6 @@ class EcranDetailContact extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              // Liste des suivis (ou état vide)
               if (suivis.isEmpty)
                 Container(
                   padding: const EdgeInsets.all(12),

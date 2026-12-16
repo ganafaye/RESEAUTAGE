@@ -29,10 +29,8 @@ class _EcranSplashState extends ConsumerState<EcranSplash> {
   }
 
   Future<void> _initialiser() async {
-    // 1. Préchauffer Drift (premier accès à la base)
     try {
       ref.read(baseDonneesProvider);
-      // Petit délai minimum pour le visuel
       await Future.delayed(const Duration(milliseconds: 1600));
     } catch (_) {
       // Ignore les erreurs de préchauffage
@@ -40,7 +38,6 @@ class _EcranSplashState extends ConsumerState<EcranSplash> {
 
     if (!mounted) return;
 
-    // 2. Vérifier si l'onboarding a déjà été vu
     final prefs = ref.read(preferencesAppProvider);
     final destination = prefs.onboardingVu
         ? RouteurApp.accueil
@@ -64,51 +61,68 @@ class _EcranSplashState extends ConsumerState<EcranSplash> {
           padding: const EdgeInsets.all(EspacementsApp.pageMargin),
           child: Column(
             children: [
+              // ─────────────────────────────
+              // HAUT : sur-titre
+              // ─────────────────────────────
               const SizedBox(height: EspacementsApp.gutterLg),
               Text(
                 'INITIALISATION LOCALE',
                 style: TypographieApp.surTitre(CouleursApp.ivoire)
                     .copyWith(color: CouleursApp.ivoire.withValues(alpha: 0.6)),
-              ).animate().fadeIn(duration: 400.ms).slideY(begin: -0.2, end: 0),
-              const Spacer(),
-              // Logo avec animation
-              Container(
-                width: 88,
-                height: 88,
-                decoration: BoxDecoration(
-                  color: CouleursApp.vertElectrique,
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: const Icon(
-                  Icons.hub_outlined,
-                  size: 48,
-                  color: CouleursApp.bleuNuit,
-                ),
-              )
-                  .animate()
-                  .fadeIn(duration: 500.ms)
-                  .scaleXY(begin: 0.6, end: 1.0, curve: Curves.easeOutBack)
-                  .then()
-                  .shimmer(
-                    duration: 1200.ms,
-                    color: CouleursApp.ivoire.withValues(alpha: 0.3),
+              ).animate().fadeIn(duration: 400.ms),
+
+              // ─────────────────────────────
+              // MILIEU : parfaitement centré
+              // ─────────────────────────────
+              Expanded(
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Logo
+                      Container(
+                        width: 88,
+                        height: 88,
+                        decoration: BoxDecoration(
+                          color: CouleursApp.vertElectrique,
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        child: const Icon(
+                          Icons.hub_outlined,
+                          size: 48,
+                          color: CouleursApp.bleuNuit,
+                        ),
+                      )
+                          .animate()
+                          .fadeIn(duration: 500.ms)
+                          .scaleXY(
+                            begin: 0.6,
+                            end: 1.0,
+                            curve: Curves.easeOutBack,
+                          ),
+                      const SizedBox(height: EspacementsApp.gutterLg),
+                      // Titre
+                      Text(
+                        'RESEAUTAGE',
+                        style:
+                            TypographieApp.displayLgMobile(CouleursApp.blanc)
+                                .copyWith(letterSpacing: -0.5),
+                      ).animate(delay: 200.ms).fadeIn(duration: 500.ms),
+                      const SizedBox(height: EspacementsApp.gutterSm),
+                      // ✨ 8px au lieu de 4px → meilleure respiration
+                      Text(
+                        'Chaque rencontre compte.',
+                        style:
+                            TypographieApp.bodyMd(CouleursApp.vertElectrique),
+                      ).animate(delay: 350.ms).fadeIn(duration: 500.ms),
+                    ],
                   ),
-              const SizedBox(height: EspacementsApp.gutterLg),
-              Text(
-                'RESEAUTAGE',
-                style: TypographieApp.displayLgMobile(CouleursApp.blanc)
-                    .copyWith(letterSpacing: -0.5),
-              )
-                  .animate(delay: 300.ms)
-                  .fadeIn(duration: 500.ms)
-                  .slideY(begin: 0.2, end: 0),
-              const SizedBox(height: EspacementsApp.gutterXs),
-              Text(
-                'Chaque rencontre compte.',
-                style: TypographieApp.bodyMd(CouleursApp.vertElectrique),
-              ).animate(delay: 500.ms).fadeIn(duration: 500.ms),
-              const Spacer(),
-              // Indicateur fin
+                ),
+              ),
+
+              // ─────────────────────────────
+              // BAS : indicateur + label
+              // ─────────────────────────────
               Container(
                 width: 40,
                 height: 3,
@@ -116,10 +130,13 @@ class _EcranSplashState extends ConsumerState<EcranSplash> {
                   color: CouleursApp.vertElectrique,
                   borderRadius: BorderRadius.circular(2),
                 ),
-              ).animate().fadeIn(duration: 600.ms).scaleX(begin: 0, end: 1),
+              )
+                  .animate()
+                  .fadeIn(duration: 600.ms)
+                  .scaleX(begin: 0, end: 1, curve: Curves.easeOutCubic),
               const SizedBox(height: EspacementsApp.gutterSm),
               Text(
-                'OFFLINE-FIRST · FLUTTER',
+                'GANA-FAYE · 2026',
                 style: TypographieApp.labelSm(CouleursApp.ivoire).copyWith(
                   color: CouleursApp.ivoire.withValues(alpha: 0.5),
                   letterSpacing: 2,

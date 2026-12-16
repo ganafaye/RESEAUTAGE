@@ -23,8 +23,8 @@ class RencontreAvecContact {
   /// Y a-t-il au moins un suivi en retard ?
   bool get aSuiviEnRetard {
     final maintenant = DateTime.now();
-    return suivisEnAttente.any(
-        (s) => s.echeance != null && s.echeance!.isBefore(maintenant));
+    return suivisEnAttente
+        .any((s) => s.echeance != null && s.echeance!.isBefore(maintenant));
   }
 }
 
@@ -36,9 +36,10 @@ class DepotRencontre {
   /// ajoutés par composition dans le contrôleur pour rester réactif).
   Stream<List<RencontreAvecContact>> ecouterRencontres() {
     final query = _base.select(_base.rencontres).join([
-      innerJoin(
-          _base.contacts, _base.contacts.id.equalsExp(_base.rencontres.contactId)),
-    ])..orderBy([OrderingTerm.desc(_base.rencontres.dateHeure)]);
+      innerJoin(_base.contacts,
+          _base.contacts.id.equalsExp(_base.rencontres.contactId)),
+    ])
+      ..orderBy([OrderingTerm.desc(_base.rencontres.dateHeure)]);
 
     return query.watch().map((rows) {
       return rows.map((row) {
@@ -53,5 +54,21 @@ class DepotRencontre {
   /// Ajouter une rencontre.
   Future<int> ajouterRencontre(RencontresCompanion rencontre) {
     return _base.into(_base.rencontres).insert(rencontre);
+  }
+
+  /// Récupère une rencontre par son id.
+  Future<Rencontre?> obtenirRencontre(int id) {
+    return (_base.select(_base.rencontres)..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+  }
+
+  /// Met à jour une rencontre existante.
+  Future<void> mettreAJourRencontre(Rencontre rencontre) {
+    return _base.update(_base.rencontres).replace(rencontre);
+  }
+
+  /// Supprime une rencontre par son id.
+  Future<void> supprimerRencontre(int id) {
+    return (_base.delete(_base.rencontres)..where((t) => t.id.equals(id))).go();
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -22,14 +24,84 @@ class EcranAccueil extends ConsumerStatefulWidget {
   ConsumerState<EcranAccueil> createState() => _EcranAccueilState();
 }
 
-class _EcranAccueilState extends ConsumerState<EcranAccueil> {
+class _EcranAccueilState extends ConsumerState<EcranAccueil>
+    with WidgetsBindingObserver {
   final PageController _pageController = PageController();
   int _currentEventPage = 0;
+  int _eventsCount = 0;
+
+  Timer? _autoplayTimer;
+  bool _autoPlayInProgress = false;
+  bool _appResumed = true;
+
+  static const Duration _autoplayDelay = Duration(seconds: 6);
+  static const Duration _manualPauseDelay = Duration(seconds: 8);
+  static const Duration _autoPlayAnimDuration = Duration(milliseconds: 450);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   @override
   void dispose() {
+    _autoplayTimer?.cancel();
     _pageController.dispose();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  // ───────────────────────────────────────────────
+  // LIFECYCLE
+  // ───────────────────────────────────────────────
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _appResumed = true;
+      _startAutoplayIfNeeded();
+    } else {
+      _appResumed = false;
+      _autoplayTimer?.cancel();
+    }
+  }
+
+  // ───────────────────────────────────────────────
+  // AUTOPLAY
+  // ───────────────────────────────────────────────
+  void _startAutoplayIfNeeded() {
+    _autoplayTimer?.cancel();
+    if (!_appResumed || _eventsCount <= 1) return;
+
+    _autoplayTimer = Timer.periodic(_autoplayDelay, (_) {
+      if (!mounted || !_pageController.hasClients) return;
+      if (_eventsCount <= 1) return;
+      final next = (_currentEventPage + 1) % _eventsCount;
+      _autoPlayInProgress = true;
+      _pageController.animateToPage(
+        next,
+        duration: _autoPlayAnimDuration,
+        curve: Curves.easeInOutCubic,
+      );
+    });
+  }
+
+  void _pauseAutoplayTemporarily() {
+    _autoplayTimer?.cancel();
+    Future.delayed(_manualPauseDelay, () {
+      if (mounted) _startAutoplayIfNeeded();
+    });
+  }
+
+  void _onPageChanged(int i) {
+    setState(() => _currentEventPage = i);
+    if (_autoPlayInProgress) {
+      // C'est nous qui avons déclenché le changement → pas de pause
+      _autoPlayInProgress = false;
+    } else {
+      // Swipe manuel → pause 8s puis relance
+      _pauseAutoplayTemporarily();
+    }
   }
 
   @override
@@ -37,17 +109,20 @@ class _EcranAccueilState extends ConsumerState<EcranAccueil> {
     final donneesAsync = ref.watch(donneesAccueilProvider);
     final compteurs = ref.watch(compteursAccueilProvider);
 
-    // ✨ Reset la page si la liste d'événements change de taille
+    // Synchronisation : si la liste change, reset page + relance timer
     ref.listen(donneesAccueilProvider, (previous, next) {
       if (previous == null) return;
       final prevLen = previous.value?.prochainsEvenements.length ?? 0;
       final nextLen = next.value?.prochainsEvenements.length ?? 0;
-      if (prevLen != nextLen && nextLen > 0) {
+      if (prevLen != nextLen) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (_pageController.hasClients && mounted) {
+          if (!mounted) return;
+          _eventsCount = nextLen;
+          if (_pageController.hasClients && nextLen > 0 && _currentEventPage >= nextLen) {
             _pageController.jumpToPage(0);
             setState(() => _currentEventPage = 0);
           }
+          _startAutoplayIfNeeded();
         });
       }
     });
@@ -61,6 +136,15 @@ class _EcranAccueilState extends ConsumerState<EcranAccueil> {
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Center(child: Text('Erreur : $e')),
           data: (donnees) {
+            // Démarre l'autoplay si le nombre d'événements a changé
+            if (_eventsCount != donnees.prochainsEvenements.length) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!mounted) return;
+                _eventsCount = donnees.prochainsEvenements.length;
+                _startAutoplayIfNeeded();
+              });
+            }
+
             return RefreshIndicator(
               onRefresh: () async {
                 ref.invalidate(donneesAccueilProvider);
@@ -219,9 +303,19 @@ class _EcranAccueilState extends ConsumerState<EcranAccueil> {
                   style: TypographieApp.labelSm(CouleursApp.muted)
                       .copyWith(letterSpacing: 1.5)),
               const Spacer(),
-              if (events.length > 1)
+              if (events.length > 1) ...[
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: CouleursApp.vertElectrique,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 4),
                 Text('${_currentEventPage + 1}/${events.length}',
                     style: TypographieApp.monoSm(CouleursApp.muted)),
+              ],
             ],
           ),
           const SizedBox(height: 8),
@@ -229,12 +323,12 @@ class _EcranAccueilState extends ConsumerState<EcranAccueil> {
             _carteSansEvenement(context)
           else ...[
             SizedBox(
-              height: 250, // ✨ Réduit de 300 → 240
+              height: 250, // ✨ Fix overflow (était 250)
               child: PageView.builder(
                 controller: _pageController,
                 clipBehavior: Clip.none,
                 itemCount: events.length,
-                onPageChanged: (i) => setState(() => _currentEventPage = i),
+                onPageChanged: _onPageChanged,
                 itemBuilder: (_, i) => _carteEvenement(context, events[i]),
               ),
             ),
@@ -255,9 +349,10 @@ class _EcranAccueilState extends ConsumerState<EcranAccueil> {
       children: List.generate(total, (i) {
         final actif = i == _currentEventPage;
         return AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOutCubic,
           margin: const EdgeInsets.symmetric(horizontal: 3),
-          width: actif ? 20 : 6,
+          width: actif ? 22 : 6,
           height: 6,
           decoration: BoxDecoration(
             color: actif ? CouleursApp.bleuNuit : CouleursApp.outline,
@@ -276,7 +371,7 @@ class _EcranAccueilState extends ConsumerState<EcranAccueil> {
     final heureFin = DateFormat('HH:mm').format(event.dateFin);
 
     return Container(
-      padding: const EdgeInsets.all(16), // ✨ Réduit de 20 → 16
+      padding: const EdgeInsets.all(14), // ✨ Réduit de 16 → 14
       decoration: BoxDecoration(
         color: CouleursApp.bleuNuit,
         borderRadius: BorderRadius.circular(EspacementsApp.rLg),
@@ -292,6 +387,7 @@ class _EcranAccueilState extends ConsumerState<EcranAccueil> {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -319,20 +415,25 @@ class _EcranAccueilState extends ConsumerState<EcranAccueil> {
               ),
             ],
           ),
-          const SizedBox(height: 10), // ✨ Réduit de 12 → 10
-          Text(event.titre,
-              style: TypographieApp.headlineLg(CouleursApp.ivoire),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 10),
+          // ✨ Flexible : ceinture de sécurité si le texte dépasse
+          Flexible(
+            child: Text(event.titre,
+                style: TypographieApp.headlineLg(CouleursApp.ivoire),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis),
+          ),
           const SizedBox(height: 4),
-          Text(event.description,
-              style: TypographieApp.bodyMd(
-                  CouleursApp.ivoire.withValues(alpha: 0.8)),
-              maxLines: 2, // ✨ Réduit de 3 → 2
-              overflow: TextOverflow.ellipsis),
-          const SizedBox(height: 12), // ✨ Réduit de 16 → 12
+          Flexible(
+            child: Text(event.description,
+                style: TypographieApp.bodyMd(
+                    CouleursApp.ivoire.withValues(alpha: 0.8)),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis),
+          ),
+          const SizedBox(height: 10),
           const Divider(color: CouleursApp.primaryContainer, height: 1),
-          const SizedBox(height: 8), // ✨ Réduit de 12 → 8
+          const SizedBox(height: 8),
           Row(
             children: [
               const Icon(Icons.location_on,

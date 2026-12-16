@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -30,7 +32,7 @@ class EcranMonReseau extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _enTete(context, contactsAsync.value?.length ?? 0),
-            _barreRecherche(ref),
+            const _BarreRechercheContacts(), // ✨ NOUVEAU widget amélioré
             _onglets(ref, ongletActif, contactsAsync.value?.length ?? 0),
             Expanded(
               child: contactsAsync.when(
@@ -79,7 +81,6 @@ class EcranMonReseau extends ConsumerWidget {
   ) {
     var result = contacts;
 
-    // 1. Recherche texte
     if (recherche.isNotEmpty) {
       final q = recherche.toLowerCase();
       result = result.where((c) {
@@ -91,16 +92,15 @@ class EcranMonReseau extends ConsumerWidget {
       }).toList();
     }
 
-    // 2. Filtres par onglet
     switch (onglet) {
-      case 1: // Favoris
+      case 1:
         result = result.where((c) => c.favori).toList();
         break;
-      case 2: // Récents (7 derniers jours)
+      case 2:
         final limite = DateTime.now().subtract(const Duration(days: 7));
         result = result.where((c) => c.creeLe.isAfter(limite)).toList();
         break;
-      case 3: // À recontacter (suivis en retard)
+      case 3:
         result = result.where((c) => aRelancerIds.contains(c.id)).toList();
         break;
     }
@@ -189,46 +189,6 @@ class EcranMonReseau extends ConsumerWidget {
   }
 
   // ───────────────────────────────────────────────
-  // RECHERCHE
-  // ───────────────────────────────────────────────
-  Widget _barreRecherche(WidgetRef ref) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-          horizontal: EspacementsApp.pageMargin, vertical: 8),
-      child: Container(
-        height: 44,
-        decoration: BoxDecoration(
-          color: CouleursApp.surfaceCard,
-          borderRadius: BorderRadius.circular(EspacementsApp.rSm),
-          border: Border.all(color: CouleursApp.outline),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Row(
-          children: [
-            const Icon(Icons.search, size: 18, color: CouleursApp.grisBleute),
-            const SizedBox(width: 8),
-            Expanded(
-              child: TextField(
-                onChanged: (val) => ref
-                    .read(filtreRechercheContactsProvider.notifier)
-                    .state = val,
-                style: TypographieApp.bodyMd(CouleursApp.bleuNuit),
-                decoration: InputDecoration(
-                  hintText: 'Nom, fonction, organisation...',
-                  hintStyle: TypographieApp.bodyMd(CouleursApp.grisBleute),
-                  border: InputBorder.none,
-                  isDense: true,
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ───────────────────────────────────────────────
   // ONGLETS + COMPTEURS
   // ───────────────────────────────────────────────
   Widget _onglets(WidgetRef ref, int actif, int count) {
@@ -278,7 +238,6 @@ class EcranMonReseau extends ConsumerWidget {
               horizontal: EspacementsApp.pageMargin, vertical: 4),
           child: Row(
             children: [
-              // Compteur rencontres
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -296,7 +255,6 @@ class EcranMonReseau extends ConsumerWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              // Compteur relances (cliquable → filtre "À recontacter")
               GestureDetector(
                 onTap: () => ref
                     .read(filtreOngletContactsProvider.notifier)
@@ -326,7 +284,7 @@ class EcranMonReseau extends ConsumerWidget {
   }
 
   // ───────────────────────────────────────────────
-  // CARTE CONTACT (favori cliquable + badges dynamiques)
+  // CARTE CONTACT (long press → menu Modifier/Supprimer)
   // ───────────────────────────────────────────────
   Widget _carteContact(
     BuildContext context,
@@ -336,6 +294,7 @@ class EcranMonReseau extends ConsumerWidget {
   ) {
     return GestureDetector(
       onTap: () => context.go('${RouteurApp.detailContact}/${contact.id}'),
+      onLongPress: () => _menuContact(context, ref, contact), // ✨ NOUVEAU
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
@@ -369,7 +328,6 @@ class EcranMonReseau extends ConsumerWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      // ⭐ ÉTOILE FAVORI CLIQUABLE
                       GestureDetector(
                         onTap: () async {
                           await toggleFavori(ref, contact);
@@ -400,7 +358,6 @@ class EcranMonReseau extends ConsumerWidget {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      // Badge domaine (dynamique)
                       if (contact.domaine.isNotEmpty)
                         BadgeStatut(
                           texte: contact.domaine,
@@ -411,7 +368,6 @@ class EcranMonReseau extends ConsumerWidget {
                           texte: 'Contact',
                           type: TypeBadge.neutre,
                         ),
-                      // Badge à relancer (dynamique)
                       if (aRelancer) ...[
                         const SizedBox(width: 6),
                         const BadgeStatut(
@@ -430,6 +386,255 @@ class EcranMonReseau extends ConsumerWidget {
                 ],
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ───────────────────────────────────────────────
+  // MENU CONTACT (long press)
+  // ───────────────────────────────────────────────
+  void _menuContact(BuildContext context, WidgetRef ref, Contact contact) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: CouleursApp.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(EspacementsApp.pageMargin),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: CouleursApp.outline,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(contact.nomComplet,
+                  style: TypographieApp.headlineMd(CouleursApp.bleuNuit),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 4),
+              Text('${contact.profession} · ${contact.organisation}',
+                  style: TypographieApp.bodySm(CouleursApp.muted),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 16),
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(EspacementsApp.rSm),
+                  side: const BorderSide(color: CouleursApp.outline),
+                ),
+                tileColor: CouleursApp.surfaceCard,
+                leading:
+                    const Icon(Icons.edit_outlined, color: CouleursApp.bleuNuit),
+                title: Text('Modifier',
+                    style: TypographieApp.labelLg(CouleursApp.bleuNuit)),
+                trailing: const Icon(Icons.arrow_forward_ios,
+                    size: 14, color: CouleursApp.muted),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  context
+                      .go('${RouteurApp.detailContact}/${contact.id}/edition');
+                },
+              ),
+              const SizedBox(height: 8),
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(EspacementsApp.rSm),
+                  side: BorderSide(color: CouleursApp.corail.withValues(alpha: 0.5)),
+                ),
+                tileColor: CouleursApp.coralSoft,
+                leading: const Icon(Icons.delete_outline,
+                    color: CouleursApp.corail),
+                title: Text('Supprimer',
+                    style: TypographieApp.labelLg(CouleursApp.corail)),
+                trailing: const Icon(Icons.arrow_forward_ios,
+                    size: 14, color: CouleursApp.corail),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _confirmerSuppression(context, ref, contact);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _confirmerSuppression(
+      BuildContext context, WidgetRef ref, Contact contact) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(EspacementsApp.rMd)),
+        title: const Text('Supprimer le contact ?'),
+        content: Text(
+          'Le contact "${contact.nomComplet}" sera définitivement supprimé, ainsi que ses rencontres et suivis associés. Cette action est irréversible.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () async {
+              await ref
+                  .read(depotContactProvider)
+                  .supprimerContactAvecDonnees(contact.id);
+              if (context.mounted) Navigator.pop(ctx);
+            },
+            child: const Text('Supprimer',
+                style: TextStyle(color: CouleursApp.corail)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ───────────────────────────────────────────────
+// ✨ BARRE DE RECHERCHE AMÉLIORÉE
+// ───────────────────────────────────────────────
+class _BarreRechercheContacts extends ConsumerStatefulWidget {
+  const _BarreRechercheContacts();
+
+  @override
+  ConsumerState<_BarreRechercheContacts> createState() =>
+      _BarreRechercheContactsState();
+}
+
+class _BarreRechercheContactsState
+    extends ConsumerState<_BarreRechercheContacts> {
+  final _ctrl = TextEditingController();
+  final _focusNode = FocusNode();
+  Timer? _debounce;
+  bool _aFocus = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode.addListener(_onFocusChange);
+    // Restaure la valeur si le provider en a déjà une
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final actuel = ref.read(filtreRechercheContactsProvider);
+      if (actuel.isNotEmpty && _ctrl.text.isEmpty) {
+        _ctrl.text = actuel;
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _focusNode.removeListener(_onFocusChange);
+    _focusNode.dispose();
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _onFocusChange() {
+    setState(() => _aFocus = _focusNode.hasFocus);
+  }
+
+  void _onChanged(String value) {
+    setState(() {}); // pour afficher/masquer le bouton ✕
+
+    // Debounce 250ms
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted) return;
+      ref.read(filtreRechercheContactsProvider.notifier).state = value;
+    });
+  }
+
+  void _effacer() {
+    _ctrl.clear();
+    _debounce?.cancel();
+    ref.read(filtreRechercheContactsProvider.notifier).state = '';
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+          horizontal: EspacementsApp.pageMargin, vertical: 8),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        height: 48,
+        decoration: BoxDecoration(
+          color: CouleursApp.surfaceCard,
+          borderRadius: BorderRadius.circular(EspacementsApp.rSm),
+          border: Border.all(
+            color: _aFocus ? CouleursApp.bleuNuit : CouleursApp.outline,
+            width: _aFocus ? 1.5 : 1,
+          ),
+          boxShadow: _aFocus
+              ? [
+                  BoxShadow(
+                    color: CouleursApp.bleuNuit.withValues(alpha: 0.08),
+                    offset: const Offset(0, 2),
+                    blurRadius: 6,
+                  ),
+                ]
+              : null,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          children: [
+            Icon(
+              Icons.search,
+              size: 20,
+              color: _aFocus ? CouleursApp.bleuNuit : CouleursApp.grisBleute,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: _ctrl,
+                focusNode: _focusNode,
+                onChanged: _onChanged,
+                textInputAction: TextInputAction.search,
+                style: TypographieApp.bodyMd(CouleursApp.bleuNuit),
+                decoration: InputDecoration(
+                  hintText: 'Rechercher un contact...',
+                  hintStyle: TypographieApp.bodyMd(CouleursApp.grisBleute),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  filled: false,
+                  isCollapsed: true,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+              ),
+            ),
+            if (_ctrl.text.isNotEmpty)
+              GestureDetector(
+                onTap: _effacer,
+                behavior: HitTestBehavior.opaque,
+                child: const Padding(
+                  padding: EdgeInsets.all(6),
+                  child: Icon(
+                    Icons.close,
+                    size: 18,
+                    color: CouleursApp.muted,
+                  ),
+                ),
+              ),
           ],
         ),
       ),

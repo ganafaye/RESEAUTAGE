@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -23,14 +25,6 @@ class EcranRencontres extends ConsumerStatefulWidget {
 }
 
 class _EcranRencontresState extends ConsumerState<EcranRencontres> {
-  final _rechercheCtrl = TextEditingController();
-
-  @override
-  void dispose() {
-    _rechercheCtrl.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     final rencontresAsync = ref.watch(listeRencontresProvider);
@@ -45,7 +39,7 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _enTete(context, rencontresAsync.value?.length ?? 0),
-            _barreRecherche(),
+            const _BarreRechercheRencontres(), // ✨ NOUVEAU widget amélioré
             _filtres(),
             Expanded(
               child: rencontresAsync.when(
@@ -53,7 +47,8 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
                     const Center(child: CircularProgressIndicator()),
                 error: (e, _) => Center(child: Text('Erreur : $e')),
                 data: (rencontres) {
-                  final filtrees = _appliquerFiltres(rencontres, recherche, filtre);
+                  final filtrees =
+                      _appliquerFiltres(rencontres, recherche, filtre);
                   if (filtrees.isEmpty) {
                     return _etatVide(recherche.isNotEmpty);
                   }
@@ -92,7 +87,6 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
   ) {
     var result = rencontres;
 
-    // 1. Filtre texte
     if (recherche.trim().isNotEmpty) {
       final q = recherche.toLowerCase();
       result = result.where((r) {
@@ -102,19 +96,15 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
             r.rencontre.contexte.toLowerCase().contains(q) ||
             r.rencontre.lieu.toLowerCase().contains(q) ||
             r.rencontre.prochaineAction.toLowerCase().contains(q) ||
-            // ✨ NEW : recherche aussi dans les libellés de suivi
             r.suivis.any((s) => s.libelle.toLowerCase().contains(q));
       }).toList();
     }
 
-    // 2. Filtre par onglet
     switch (filtre) {
       case 1:
-        // Favoris : contact favori
         result = result.where((r) => r.contact.favori).toList();
         break;
       case 2:
-        // ✨ NEW : Avec suivi → suivi en attente OU prochaineAction définie
         result = result
             .where((r) =>
                 r.suivisEnAttente.isNotEmpty ||
@@ -122,7 +112,6 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
             .toList();
         break;
       case 3:
-        // Ce mois
         final now = DateTime.now();
         result = result
             .where((r) =>
@@ -194,55 +183,6 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
             ],
           ),
         ],
-      ),
-    );
-  }
-
-  // ───────────────────────────────────────────────
-  // RECHERCHE
-  // ───────────────────────────────────────────────
-  Widget _barreRecherche() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-          horizontal: EspacementsApp.pageMargin, vertical: 8),
-      child: Container(
-        height: 44,
-        decoration: BoxDecoration(
-          color: CouleursApp.surfaceCard,
-          borderRadius: BorderRadius.circular(EspacementsApp.rSm),
-          border: Border.all(color: CouleursApp.outline),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Row(
-          children: [
-            const Icon(Icons.search, size: 18, color: CouleursApp.grisBleute),
-            const SizedBox(width: 8),
-            Expanded(
-              child: TextField(
-                controller: _rechercheCtrl,
-                onChanged: (val) =>
-                    ref.read(rechercheRencontresProvider.notifier).state = val,
-                style: TypographieApp.bodyMd(CouleursApp.bleuNuit),
-                decoration: InputDecoration(
-                  hintText: 'Rechercher une personne, un sujet...',
-                  hintStyle: TypographieApp.bodyMd(CouleursApp.grisBleute),
-                  border: InputBorder.none,
-                  isDense: true,
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
-            ),
-            if (_rechercheCtrl.text.isNotEmpty)
-              GestureDetector(
-                onTap: () {
-                  _rechercheCtrl.clear();
-                  ref.read(rechercheRencontresProvider.notifier).state = '';
-                },
-                child:
-                    const Icon(Icons.close, size: 16, color: CouleursApp.muted),
-              ),
-          ],
-        ),
       ),
     );
   }
@@ -347,11 +287,6 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
         .format(r.rencontre.dateHeure)
         .toUpperCase();
 
-    // ✨ NEW : point coloré basé sur le VRAI statut des suivis
-    //  - Vert électrique : contact favori
-    //  - Corail : au moins un suivi en retard
-    //  - Corail doux/atténué : suivi en attente (pas encore en retard)
-    //  - Bleu nuit : rien
     Color couleurPoint;
     if (r.contact.favori) {
       couleurPoint = CouleursApp.vertElectrique;
@@ -368,7 +303,6 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Ligne verticale + point
           SizedBox(
             width: 16,
             child: Column(
@@ -380,8 +314,8 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: couleurPoint,
-                    border: Border.all(
-                        color: CouleursApp.bleuNuit, width: 1),
+                    border:
+                        Border.all(color: CouleursApp.bleuNuit, width: 1),
                   ),
                 ),
                 if (!estDernier)
@@ -397,11 +331,12 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
             ),
           ),
           const SizedBox(width: 12),
-          // Carte
           Expanded(
             child: GestureDetector(
               onTap: () => context
                   .go('${RouteurApp.detailContact}/${r.contact.id}'),
+              // ✨ Long press → menu (Voir / Modifier / Supprimer)
+              onLongPress: () => _menuRencontre(context, ref, r),
               child: Container(
                 margin: const EdgeInsets.only(bottom: 20),
                 padding: const EdgeInsets.all(16),
@@ -459,6 +394,21 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
                             ],
                           ),
                         ),
+                        // ✨ NOUVEAU : bouton ✏️ Éditer
+                        GestureDetector(
+                          onTap: () => context.go(
+                              '${RouteurApp.editionRencontre}/${r.rencontre.id}/edition'),
+                          behavior: HitTestBehavior.opaque,
+                          child: Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: Icon(
+                              Icons.edit_outlined,
+                              size: 18,
+                              color: CouleursApp.grisBleute,
+                            ),
+                          ),
+                        ),
+                        // ⭐ Favori
                         GestureDetector(
                           onTap: () async {
                             await toggleFavori(ref, r.contact);
@@ -484,7 +434,6 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
                       'Sujets : ${r.rencontre.sujets}',
                       style: TypographieApp.bodySm(CouleursApp.bleuNuit),
                     ),
-                    // ✨ NEW : section Suivi(s) — vraie source Suivi
                     ..._sectionSuivis(context, r),
                   ],
                 ),
@@ -497,10 +446,9 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
   }
 
   // ───────────────────────────────────────────────
-  // ✨ SECTION SUIVIS (vraie source : table Suivi)
+  // SECTION SUIVIS
   // ───────────────────────────────────────────────
   List<Widget> _sectionSuivis(BuildContext context, RencontreAvecContact r) {
-    // Cas 1 : Le contact a des suivis en attente
     if (r.suivisEnAttente.isNotEmpty) {
       return [
         const SizedBox(height: 12),
@@ -559,7 +507,6 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
       ];
     }
 
-    // Cas 2 : Pas de suivi mais prochaineAction définie (fallback)
     if (r.rencontre.prochaineAction.trim().isNotEmpty) {
       return [
         const SizedBox(height: 12),
@@ -602,7 +549,6 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
       ];
     }
 
-    // Cas 3 : Rien
     return [];
   }
 
@@ -641,6 +587,145 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
                   ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ───────────────────────────────────────────────
+  // MENU RENCONTRE (long press)
+  // ───────────────────────────────────────────────
+  void _menuRencontre(
+      BuildContext context, WidgetRef ref, RencontreAvecContact r) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: CouleursApp.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(EspacementsApp.pageMargin),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: CouleursApp.outline,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(r.contact.nomComplet,
+                  style: TypographieApp.headlineMd(CouleursApp.bleuNuit),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 4),
+              Text(
+                '${DateFormat('dd MMM yyyy · HH:mm', 'fr_FR').format(r.rencontre.dateHeure)}${r.rencontre.contexte.isNotEmpty ? ' · ${r.rencontre.contexte}' : ''}',
+                style: TypographieApp.bodySm(CouleursApp.muted),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 16),
+              _optionMenu(
+                ctx,
+                Icons.person_outline,
+                'Voir le contact',
+                () {
+                  Navigator.pop(ctx);
+                  context.go('${RouteurApp.detailContact}/${r.contact.id}');
+                },
+              ),
+              _optionMenu(
+                ctx,
+                Icons.edit_outlined,
+                'Modifier la rencontre',
+                () {
+                  Navigator.pop(ctx);
+                  context.go(
+                      '${RouteurApp.editionRencontre}/${r.rencontre.id}/edition');
+                },
+              ),
+              _optionMenu(
+                ctx,
+                Icons.delete_outline,
+                'Supprimer',
+                () {
+                  Navigator.pop(ctx);
+                  _confirmerSuppressionRencontre(context, ref, r);
+                },
+                couleur: CouleursApp.corail,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _optionMenu(
+    BuildContext ctx,
+    IconData icone,
+    String label,
+    VoidCallback onTap, {
+    Color? couleur,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: ListTile(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(EspacementsApp.rSm),
+          side: BorderSide(
+            color: couleur != null
+                ? couleur.withValues(alpha: 0.5)
+                : CouleursApp.outline,
+          ),
+        ),
+        tileColor:
+            couleur != null ? CouleursApp.coralSoft : CouleursApp.surfaceCard,
+        leading: Icon(icone, color: couleur ?? CouleursApp.bleuNuit),
+        title: Text(label,
+            style: TypographieApp.labelLg(couleur ?? CouleursApp.bleuNuit)),
+        trailing: Icon(Icons.arrow_forward_ios,
+            size: 14, color: couleur ?? CouleursApp.muted),
+        onTap: onTap,
+      ),
+    );
+  }
+
+  void _confirmerSuppressionRencontre(
+      BuildContext context, WidgetRef ref, RencontreAvecContact r) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(EspacementsApp.rMd)),
+        title: const Text('Supprimer cette rencontre ?'),
+        content: Text(
+          'La rencontre avec ${r.contact.nomComplet} du ${DateFormat('dd MMM yyyy', 'fr_FR').format(r.rencontre.dateHeure)} sera définitivement supprimée.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () async {
+              await ref
+                  .read(depotRencontreProvider)
+                  .supprimerRencontre(r.rencontre.id);
+              if (context.mounted) Navigator.pop(ctx);
+            },
+            child: const Text('Supprimer',
+                style: TextStyle(color: CouleursApp.corail)),
           ),
         ],
       ),
@@ -743,8 +828,8 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
         leading: Icon(icone, color: CouleursApp.bleuNuit),
         title: Text(libelle,
             style: TypographieApp.labelLg(CouleursApp.bleuNuit)),
-        trailing:
-            const Icon(Icons.arrow_forward_ios, size: 14, color: CouleursApp.muted),
+        trailing: const Icon(Icons.arrow_forward_ios,
+            size: 14, color: CouleursApp.muted),
         onTap: () async {
           Navigator.pop(ctx);
           final uri = Uri.parse(url);
@@ -752,6 +837,140 @@ class _EcranRencontresState extends ConsumerState<EcranRencontres> {
             await launchUrl(uri, mode: LaunchMode.externalApplication);
           }
         },
+      ),
+    );
+  }
+}
+
+// ───────────────────────────────────────────────
+// ✨ BARRE DE RECHERCHE AMÉLIORÉE
+// ───────────────────────────────────────────────
+class _BarreRechercheRencontres extends ConsumerStatefulWidget {
+  const _BarreRechercheRencontres();
+
+  @override
+  ConsumerState<_BarreRechercheRencontres> createState() =>
+      _BarreRechercheRencontresState();
+}
+
+class _BarreRechercheRencontresState
+    extends ConsumerState<_BarreRechercheRencontres> {
+  final _ctrl = TextEditingController();
+  final _focusNode = FocusNode();
+  Timer? _debounce;
+  bool _aFocus = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode.addListener(_onFocusChange);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final actuel = ref.read(rechercheRencontresProvider);
+      if (actuel.isNotEmpty && _ctrl.text.isEmpty) {
+        _ctrl.text = actuel;
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _focusNode.removeListener(_onFocusChange);
+    _focusNode.dispose();
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _onFocusChange() {
+    setState(() => _aFocus = _focusNode.hasFocus);
+  }
+
+  void _onChanged(String value) {
+    setState(() {});
+
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted) return;
+      ref.read(rechercheRencontresProvider.notifier).state = value;
+    });
+  }
+
+  void _effacer() {
+    _ctrl.clear();
+    _debounce?.cancel();
+    ref.read(rechercheRencontresProvider.notifier).state = '';
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+          horizontal: EspacementsApp.pageMargin, vertical: 8),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        height: 48,
+        decoration: BoxDecoration(
+          color: CouleursApp.surfaceCard,
+          borderRadius: BorderRadius.circular(EspacementsApp.rSm),
+          border: Border.all(
+            color: _aFocus ? CouleursApp.bleuNuit : CouleursApp.outline,
+            width: _aFocus ? 1.5 : 1,
+          ),
+          boxShadow: _aFocus
+              ? [
+                  BoxShadow(
+                    color: CouleursApp.bleuNuit.withValues(alpha: 0.08),
+                    offset: const Offset(0, 2),
+                    blurRadius: 6,
+                  ),
+                ]
+              : null,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          children: [
+            Icon(
+              Icons.search,
+              size: 20,
+              color: _aFocus ? CouleursApp.bleuNuit : CouleursApp.grisBleute,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: _ctrl,
+                focusNode: _focusNode,
+                onChanged: _onChanged,
+                textInputAction: TextInputAction.search,
+                style: TypographieApp.bodyMd(CouleursApp.bleuNuit),
+                decoration: InputDecoration(
+                  hintText: 'Rechercher une personne, un sujet...',
+                  hintStyle: TypographieApp.bodyMd(CouleursApp.grisBleute),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  filled: false,
+                  isCollapsed: true,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+              ),
+            ),
+            if (_ctrl.text.isNotEmpty)
+              GestureDetector(
+                onTap: _effacer,
+                behavior: HitTestBehavior.opaque,
+                child: const Padding(
+                  padding: EdgeInsets.all(6),
+                  child: Icon(
+                    Icons.close,
+                    size: 18,
+                    color: CouleursApp.muted,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

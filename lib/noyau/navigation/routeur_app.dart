@@ -14,6 +14,7 @@ import '../../fonctionnalites/contacts/ecrans/ecran_ajout_contact.dart';
 import '../../fonctionnalites/contacts/ecrans/ecran_detail_contact.dart';
 import '../../fonctionnalites/rencontres/ecrans/ecran_rencontres.dart';
 import '../../fonctionnalites/rencontres/ecrans/ecran_nouvelle_rencontre.dart';
+import '../../fonctionnalites/rencontres/ecrans/ecran_edition_rencontre.dart';
 import '../../fonctionnalites/scanner/ecrans/ecran_scanner.dart';
 import '../../fonctionnalites/agenda/ecrans/ecran_agenda.dart';
 import '../../fonctionnalites/agenda/ecrans/ecran_creation_evenement.dart';
@@ -25,6 +26,7 @@ import '../../fonctionnalites/suivis/ecrans/ecran_nouveau_suivi.dart'; // ✨ AJ
 import '../../fonctionnalites/recherche/ecrans/ecran_recherche.dart';
 import '../../fonctionnalites/notifications/ecrans/ecran_notifications.dart';
 import '../composants/barre_navigation_app.dart';
+import '../../fonctionnalites/contacts/ecrans/ecran_edition_contact.dart';
 
 class RouteurApp {
   RouteurApp._();
@@ -56,6 +58,7 @@ class RouteurApp {
   static const String suivis = '/suivis';
   static const String nouveauSuivi = '/suivi/nouveau'; // ✨ AJOUT
   static const String recherche = '/recherche';
+  static const String editionRencontre = '/rencontre';
 
   static final GoRouter routeur = GoRouter(
     initialLocation: splash,
@@ -107,6 +110,13 @@ class RouteurApp {
               return EcranDetailContact(contactId: id);
             },
           ),
+          GoRoute(
+            path: '$detailContact/:id/edition',
+            builder: (context, state) {
+              final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
+              return EcranEditionContact(contactId: id);
+            },
+          ),
 
           // Tab 2 : Scanner
           GoRoute(path: scanner, builder: (_, __) => const EcranScanner()),
@@ -140,6 +150,13 @@ class RouteurApp {
           GoRoute(
             path: nouvelleRencontre,
             builder: (_, __) => const EcranNouvelleRencontre(),
+          ),
+          GoRoute(
+            path: '$editionRencontre/:id/edition',
+            builder: (context, state) {
+              final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
+              return EcranEditionRencontre(rencontreId: id);
+            },
           ),
           GoRoute(path: suivis, builder: (_, __) => const EcranSuivis()),
           GoRoute(

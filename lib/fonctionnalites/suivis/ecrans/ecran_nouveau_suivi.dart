@@ -61,6 +61,8 @@ class _EcranNouveauSuiviState extends ConsumerState<EcranNouveauSuivi> {
     );
     if (date == null) return;
 
+    if (!mounted) return;
+
     final heure = await showTimePicker(
       context: context,
       initialTime: const TimeOfDay(hour: 9, minute: 0),
@@ -82,6 +84,14 @@ class _EcranNouveauSuiviState extends ConsumerState<EcranNouveauSuivi> {
     setState(() => _echeance = null);
   }
 
+  String _formatDate(DateTime d) {
+    final jour = d.day.toString().padLeft(2, '0');
+    final mois = d.month.toString().padLeft(2, '0');
+    final h = d.hour.toString().padLeft(2, '0');
+    final m = d.minute.toString().padLeft(2, '0');
+    return '$jour/$mois à ${h}h$m';
+  }
+
   Future<void> _enregistrer() async {
     if (_contactSelectionne == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -98,16 +108,49 @@ class _EcranNouveauSuiviState extends ConsumerState<EcranNouveauSuivi> {
 
     setState(() => _chargement = true);
 
-    final depot = ref.read(depotSuiviProvider);
-    await depot.ajouterSuivi(SuivisCompanion.insert(
-      contactId: _contactSelectionne!.id,
-      libelle: _libelleCtrl.text.trim(),
-      echeance: drift.Value(_echeance),
-      notes: drift.Value(_notesCtrl.text.trim()),
-      statut: const drift.Value('en_attente'),
-    ));
+    final libelle = _libelleCtrl.text.trim();
+    final contactNom = _contactSelectionne!.nomComplet;
+    final echeanceFuture =
+        _echeance != null && _echeance!.isAfter(DateTime.now());
 
-    if (mounted) context.go(RouteurApp.suivis);
+    // ✨ Utilise le helper qui programme la notification
+    await ajouterSuiviAvecNotif(
+      ref: ref,
+      companion: SuivisCompanion.insert(
+        contactId: _contactSelectionne!.id,
+        libelle: libelle,
+        echeance: drift.Value(_echeance),
+        notes: drift.Value(_notesCtrl.text.trim()),
+        statut: const drift.Value('en_attente'),
+      ),
+      libelle: libelle,
+      contactNom: contactNom,
+      echeance: _echeance,
+    );
+
+    if (mounted) {
+      // SnackBar de confirmation (mentionne la notif si programmée)
+      if (echeanceFuture) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '✅ Suivi créé · notification programmée pour ${_formatDate(_echeance!)}',
+            ),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: CouleursApp.bleuNuit,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('✅ Suivi créé'),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: CouleursApp.bleuNuit,
+          ),
+        );
+      }
+      context.go(RouteurApp.suivis);
+    }
   }
 
   @override
@@ -187,7 +230,7 @@ class _EcranNouveauSuiviState extends ConsumerState<EcranNouveauSuivi> {
                       Expanded(
                         child: Text(
                           _echeance == null
-                              ? 'Ajouter une échéance (optionnel)'
+                              ? 'Ajouter une échéance (notification)'
                               : DateFormat('EEEE dd MMMM yyyy · HH:mm', 'fr_FR')
                                   .format(_echeance!),
                           style: TypographieApp.bodyMd(
@@ -213,6 +256,33 @@ class _EcranNouveauSuiviState extends ConsumerState<EcranNouveauSuivi> {
                     ],
                   ),
                 ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Icon(
+                    _echeance != null
+                        ? Icons.notifications_active
+                        : Icons.notifications_none,
+                    size: 12,
+                    color: _echeance != null
+                        ? CouleursApp.vertElectrique
+                        : CouleursApp.grisBleute,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      _echeance != null
+                          ? 'Une notification sera envoyée à cette échéance'
+                          : 'Aucune notification programmée',
+                      style: TypographieApp.labelSm(
+                        _echeance != null
+                            ? CouleursApp.bleuNuit
+                            : CouleursApp.grisBleute,
+                      ).copyWith(fontSize: 10),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
               _champ('Notes', 'Détails, contexte...', _notesCtrl, maxLines: 3),
