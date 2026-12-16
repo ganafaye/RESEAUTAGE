@@ -9,7 +9,6 @@ import '../../../noyau/navigation/routeur_app.dart';
 import '../../../noyau/theme/couleurs_app.dart';
 import '../../../noyau/theme/espacements_app.dart';
 import '../../../noyau/theme/typographie_app.dart';
-import '../../../services/service_notifications.dart';
 import '../controleurs/controleur_agenda.dart';
 
 class EcranCreationEvenement extends ConsumerStatefulWidget {
@@ -29,6 +28,7 @@ class _EcranCreationEvenementState
   DateTime _dateDebut = DateTime.now().add(const Duration(days: 1));
   DateTime _dateFin = DateTime.now().add(const Duration(days: 1, hours: 2));
   String _categorie = 'Professionnel';
+  bool _rappelsActifs = true; // ✨ Switch rappels (activé par défaut)
   bool _chargement = false;
 
   @override
@@ -48,7 +48,7 @@ class _EcranCreationEvenementState
     );
     if (date == null) return;
 
-    if (!mounted) return; // ✨ FIX : évite le warning BuildContext across async gaps
+    if (!mounted) return;
 
     final heure = await showTimePicker(
       context: context,
@@ -98,27 +98,53 @@ class _EcranCreationEvenementState
       multiJours: drift.Value(multiJours),
     ));
 
-    // 2. Création du rappel (1 heure avant)
-    final rappelDate = _dateDebut.subtract(const Duration(hours: 1));
-    if (rappelDate.isAfter(DateTime.now())) {
-      // ✨ FIX : message doit être wrappé dans drift.Value
-      await depot.ajouterRappel(RappelsCompanion.insert(
-        evenementId: id,
-        planifieA: rappelDate,
-        message: drift.Value(
-            'Rappel : ${_titreCtrl.text.trim()} commence dans 1 heure'),
-      ));
+    // 2. ✨ Synchronisation des rappels via la cascade
+    await synchroniserRappelsEvenement(
+  ref: ref,
+  evenementId: id,
+  dateDebut: _dateDebut,
+  titre: _titreCtrl.text.trim(),
+  lieu: _lieuCtrl.text.trim(),
+  description: _descCtrl.text.trim(), // ✨ AJOUT
+  actifs: _rappelsActifs,
+);
 
-      await ServiceNotifications.instance.planifier(
-        id: id,
-        titre: 'Rappel : ${_titreCtrl.text.trim()}',
-        corps:
-            'Votre événement commence dans 1 heure à ${_lieuCtrl.text.trim()}.',
-        quand: rappelDate,
+    if (!mounted) return;
+
+    // 3. SnackBar avec le vrai nombre de rappels créés
+    final rappels = await depot.obtenirRappelsEvenement(id);
+    final n = rappels.length;
+
+    if (!mounted) return;
+    if (_rappelsActifs && n > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+              '✅ Événement créé · $n rappel${n > 1 ? 's' : ''} programmé${n > 1 ? 's' : ''}'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: CouleursApp.bleuNuit,
+        ),
+      );
+    } else if (_rappelsActifs && n == 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content:
+              Text('✅ Événement créé · aucun rappel (date trop proche)'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: CouleursApp.bleuNuit,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('✅ Événement créé · rappels désactivés'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: CouleursApp.bleuNuit,
+        ),
       );
     }
 
-    if (mounted) context.go(RouteurApp.agenda);
+    context.go(RouteurApp.agenda);
   }
 
   @override
@@ -169,6 +195,9 @@ class _EcranCreationEvenementState
               const SizedBox(height: 12),
               _boutonDate('Fin', _dateFin, () => _choisirDate(false)),
             ]),
+            _section('4. Rappels automatiques', [
+              _switchRappels(),
+            ]),
             const SizedBox(height: 24),
             SizedBox(
               height: 52,
@@ -201,6 +230,182 @@ class _EcranCreationEvenementState
     );
   }
 
+  // ───────────────────────────────────────────────
+  // SWITCH RAPPELS + APERÇU CASCADE
+  // ───────────────────────────────────────────────
+  Widget _switchRappels() {
+    // Compte combien de rappels seront effectivement programmés (date future)
+    final maintenant = DateTime.now();
+    final rappelsFuturs = cascadeRappels.where((c) {
+      final quand = _dateDebut.subtract(Duration(minutes: c.$1));
+      return quand.isAfter(maintenant);
+    }).length;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          onTap: () => setState(() => _rappelsActifs = !_rappelsActifs),
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: _rappelsActifs
+                  ? CouleursApp.accentSoft
+                  : CouleursApp.surfaceSubtle,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: _rappelsActifs
+                    ? CouleursApp.vertElectrique
+                    : CouleursApp.outline,
+                width: _rappelsActifs ? 1.5 : 1,
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  _rappelsActifs
+                      ? Icons.notifications_active
+                      : Icons.notifications_off_outlined,
+                  size: 20,
+                  color: _rappelsActifs
+                      ? CouleursApp.bleuNuit
+                      : CouleursApp.grisBleute,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Rappels automatiques',
+                        style: TypographieApp.labelLg(CouleursApp.bleuNuit),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _rappelsActifs
+                            ? rappelsFuturs == 0
+                                ? 'Aucun rappel possible (date trop proche)'
+                                : '$rappelsFuturs rappel${rappelsFuturs > 1 ? 's' : ''} programmé${rappelsFuturs > 1 ? 's' : ''}'
+                            : 'Aucun rappel programmé',
+                        style: TypographieApp.labelSm(
+                          _rappelsActifs
+                              ? (rappelsFuturs == 0
+                                  ? CouleursApp.corail
+                                  : CouleursApp.bleuNuit)
+                              : CouleursApp.muted,
+                        ).copyWith(fontSize: 10),
+                      ),
+                    ],
+                  ),
+                ),
+                Switch(
+                  value: _rappelsActifs,
+                  onChanged: (val) => setState(() => _rappelsActifs = val),
+                  activeColor: CouleursApp.bleuNuit,
+                  activeTrackColor: CouleursApp.vertElectrique,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (_rappelsActifs) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: CouleursApp.surfaceCard,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: CouleursApp.outline),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.schedule,
+                        size: 12, color: CouleursApp.muted),
+                    const SizedBox(width: 4),
+                    Text('Cascade de rappels avant l\'événement',
+                        style: TypographieApp.labelSm(CouleursApp.muted)
+                            .copyWith(fontSize: 10)),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: cascadeRappels.map((c) {
+                    final futur = _dateDebut
+                        .subtract(Duration(minutes: c.$1))
+                        .isAfter(maintenant);
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: futur
+                            ? CouleursApp.surfaceSubtle
+                            : CouleursApp.surfaceSubtle
+                                .withValues(alpha: 0.4),
+                        borderRadius:
+                            BorderRadius.circular(EspacementsApp.rXs),
+                        border: Border.all(
+                          color:
+                              futur ? CouleursApp.outline : CouleursApp.outline.withValues(alpha: 0.4),
+                          width: 1,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (!futur) ...[
+                            Icon(Icons.block,
+                                size: 10,
+                                color: CouleursApp.grisBleute
+                                    .withValues(alpha: 0.6)),
+                            const SizedBox(width: 3),
+                          ],
+                          Text(
+                            c.$2,
+                            style: TypographieApp.labelSm(
+                              futur
+                                  ? CouleursApp.bleuNuit
+                                  : CouleursApp.grisBleute
+                                      .withValues(alpha: 0.6),
+                            ).copyWith(fontSize: 10),
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                ),
+                if (rappelsFuturs < cascadeRappels.length) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Icon(Icons.info_outline,
+                          size: 11, color: CouleursApp.muted),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          '${cascadeRappels.length - rappelsFuturs} rappel${cascadeRappels.length - rappelsFuturs > 1 ? 's' : ''} ignoré${cascadeRappels.length - rappelsFuturs > 1 ? 's' : ''} (déjà dans le passé)',
+                          style: TypographieApp.labelSm(CouleursApp.muted)
+                              .copyWith(fontSize: 10),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  // ───────────────────────────────────────────────
+  // SECTION / CHAMP / BOUTON DATE
+  // ───────────────────────────────────────────────
   Widget _section(String titre, List<Widget> children) {
     return Container(
       margin: const EdgeInsets.only(bottom: 16),

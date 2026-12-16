@@ -114,4 +114,25 @@ class DepotEvenement {
     return (_base.update(_base.rappels)..where((t) => t.id.equals(id)))
         .write(RappelsCompanion(fait: Value(true)));
   }
+
+    /// Récupère un événement par son id (Future — pour pré-remplir l'édition).
+  Future<Evenement?> obtenirEvenement(int id) {
+    return (_base.select(_base.evenements)..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+  }
+
+  /// Supprime TOUS les rappels d'un événement.
+  Future<void> supprimerRappelsParEvenement(int evenementId) {
+    return (_base.delete(_base.rappels)
+          ..where((t) => t.evenementId.equals(evenementId)))
+        .go();
+  }
+
+  /// Récupère la liste des rappels d'un événement (Future).
+  Future<List<Rappel>> obtenirRappelsEvenement(int evenementId) {
+    return (_base.select(_base.rappels)
+          ..where((t) => t.evenementId.equals(evenementId))
+          ..orderBy([(t) => OrderingTerm.asc(t.planifieA)]))
+        .get();
+  }
 }

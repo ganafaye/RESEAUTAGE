@@ -12,6 +12,7 @@ import '../../fonctionnalites/accueil/ecrans/ecran_accueil.dart';
 import '../../fonctionnalites/contacts/ecrans/ecran_mon_reseau.dart';
 import '../../fonctionnalites/contacts/ecrans/ecran_ajout_contact.dart';
 import '../../fonctionnalites/contacts/ecrans/ecran_detail_contact.dart';
+import '../../fonctionnalites/contacts/ecrans/ecran_edition_contact.dart';
 import '../../fonctionnalites/rencontres/ecrans/ecran_rencontres.dart';
 import '../../fonctionnalites/rencontres/ecrans/ecran_nouvelle_rencontre.dart';
 import '../../fonctionnalites/rencontres/ecrans/ecran_edition_rencontre.dart';
@@ -19,14 +20,14 @@ import '../../fonctionnalites/scanner/ecrans/ecran_scanner.dart';
 import '../../fonctionnalites/agenda/ecrans/ecran_agenda.dart';
 import '../../fonctionnalites/agenda/ecrans/ecran_creation_evenement.dart';
 import '../../fonctionnalites/agenda/ecrans/ecran_detail_evenement.dart';
+import '../../fonctionnalites/agenda/ecrans/ecran_edition_evenement.dart'; // ✨ AJOUT
 import '../../fonctionnalites/profil/ecrans/ecran_profil.dart';
 import '../../fonctionnalites/profil/ecrans/ecran_profil_qr.dart';
 import '../../fonctionnalites/suivis/ecrans/ecran_suivis.dart';
-import '../../fonctionnalites/suivis/ecrans/ecran_nouveau_suivi.dart'; // ✨ AJOUT
+import '../../fonctionnalites/suivis/ecrans/ecran_nouveau_suivi.dart';
 import '../../fonctionnalites/recherche/ecrans/ecran_recherche.dart';
 import '../../fonctionnalites/notifications/ecrans/ecran_notifications.dart';
 import '../composants/barre_navigation_app.dart';
-import '../../fonctionnalites/contacts/ecrans/ecran_edition_contact.dart';
 
 class RouteurApp {
   RouteurApp._();
@@ -51,14 +52,15 @@ class RouteurApp {
   static const String agenda = '/agenda';
   static const String agendaNouveau = '/agenda/nouveau';
   static const String agendaDetail = '/agenda';
+  static const String editionEvenement = '/agenda'; // ✨ AJOUT
   static const String profil = '/profil';
   static const String notifications = '/notifications';
   static const String rencontres = '/rencontres';
   static const String nouvelleRencontre = '/rencontre/nouvelle';
-  static const String suivis = '/suivis';
-  static const String nouveauSuivi = '/suivi/nouveau'; // ✨ AJOUT
-  static const String recherche = '/recherche';
   static const String editionRencontre = '/rencontre';
+  static const String suivis = '/suivis';
+  static const String nouveauSuivi = '/suivi/nouveau';
+  static const String recherche = '/recherche';
 
   static final GoRouter routeur = GoRouter(
     initialLocation: splash,
@@ -126,6 +128,14 @@ class RouteurApp {
           GoRoute(
             path: agendaNouveau,
             builder: (_, __) => const EcranCreationEvenement(),
+          ),
+          // ✨ NOUVEAU : Édition événement (AVANT le détail pour priorité)
+          GoRoute(
+            path: '$editionEvenement/:id/edition',
+            builder: (context, state) {
+              final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
+              return EcranEditionEvenement(evenementId: id);
+            },
           ),
           GoRoute(
             path: '$agendaDetail/:id',

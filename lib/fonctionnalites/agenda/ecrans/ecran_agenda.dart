@@ -579,7 +579,7 @@ class _EcranAgendaState extends ConsumerState<EcranAgenda> {
   }
 
   // ───────────────────────────────────────────────
-  // CARTE ÉVÉNEMENT
+  // CARTE ÉVÉNEMENT (avec icône ✏️ Modifier)
   // ───────────────────────────────────────────────
   Widget _carteEvenement(
       BuildContext context, WidgetRef ref, Evenement event) {
@@ -675,6 +675,21 @@ class _EcranAgendaState extends ConsumerState<EcranAgenda> {
                   style: TypographieApp.monoSm(CouleursApp.muted)
                       .copyWith(fontSize: 10),
                 ),
+                const SizedBox(width: 4),
+                // ✨ NOUVEAU : Icône Modifier
+                GestureDetector(
+                  onTap: () => context.go(
+                      '${RouteurApp.editionEvenement}/${event.id}/edition'),
+                  behavior: HitTestBehavior.opaque,
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(
+                      Icons.edit_outlined,
+                      size: 14,
+                      color: CouleursApp.grisBleute,
+                    ),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 8),
@@ -703,7 +718,7 @@ class _EcranAgendaState extends ConsumerState<EcranAgenda> {
   }
 
   // ───────────────────────────────────────────────
-  // MENU LONG PRESS
+  // MENU LONG PRESS (Voir / Modifier / Supprimer)
   // ───────────────────────────────────────────────
   void _menuEvenement(BuildContext context, WidgetRef ref, Evenement event) {
     showModalBottomSheet(
@@ -744,6 +759,16 @@ class _EcranAgendaState extends ConsumerState<EcranAgenda> {
                   context.go('${RouteurApp.agendaDetail}/${event.id}');
                 },
               ),
+              // ✨ NOUVEAU : Modifier
+              ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text('Modifier'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  context.go(
+                      '${RouteurApp.editionEvenement}/${event.id}/edition');
+                },
+              ),
               ListTile(
                 leading: const Icon(Icons.delete_outline,
                     color: CouleursApp.corail),
@@ -761,6 +786,9 @@ class _EcranAgendaState extends ConsumerState<EcranAgenda> {
     );
   }
 
+  // ───────────────────────────────────────────────
+  // SUPPRESSION (avec annulation des rappels)
+  // ───────────────────────────────────────────────
   void _confirmerSuppression(
       BuildContext context, WidgetRef ref, Evenement event) {
     showDialog(
@@ -770,17 +798,39 @@ class _EcranAgendaState extends ConsumerState<EcranAgenda> {
             borderRadius: BorderRadius.circular(EspacementsApp.rMd)),
         title: const Text('Supprimer l\'événement ?'),
         content: const Text(
-            'Les rencontres associées seront conservées (règle RG21).'),
+            'L\'événement et tous ses rappels seront supprimés. Les rencontres associées seront conservées (règle RG21).'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: const Text('Annuler')),
           TextButton(
             onPressed: () async {
+              // 1. Annuler les notifications + supprimer les rappels en base
+              await synchroniserRappelsEvenement(
+                ref: ref,
+                evenementId: event.id,
+                dateDebut: event.dateDebut,
+                titre: event.titre,
+                lieu: event.lieu,
+                description: event.description, // ✨ AJOUT
+                actifs: false, // désactivé = annule tout
+              );
+
+              // 2. Supprimer l'événement
               await ref
                   .read(depotEvenementProvider)
                   .supprimerEvenement(event.id);
-              if (context.mounted) Navigator.pop(ctx);
+
+              if (context.mounted) {
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('✅ Événement supprimé'),
+                    behavior: SnackBarBehavior.floating,
+                    backgroundColor: CouleursApp.bleuNuit,
+                  ),
+                );
+              }
             },
             child: const Text('Supprimer',
                 style: TextStyle(color: CouleursApp.corail)),

@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:app_settings/app_settings.dart';
 
+import '/services/service_notifications.dart';
 import '../../../donnees/base_donnees.dart';
 import '../../../noyau/navigation/routeur_app.dart';
 import '../../../noyau/services/preferences_app.dart';
@@ -194,9 +196,17 @@ class EcranProfil extends ConsumerWidget {
                   _showAPropos(context);
                 },
               ),
-
               // ✨ Toggle données de démo
               _switchSeed(ctx, ref),
+              _optionParametre(
+  Icons.notifications_active_outlined,
+  'Tester les notifications',
+  'Vérifier que les permissions sont OK',
+  () {
+    Navigator.pop(ctx);
+    _testerNotifications(context, ref);
+  },
+),
 
               // ✨ Réinitialiser l'app
               _optionParametre(
@@ -358,6 +368,60 @@ class EcranProfil extends ConsumerWidget {
       ),
     );
   }
+
+  void _testerNotifications(BuildContext context, WidgetRef ref) async {
+  // 1. Vérifier les permissions
+  final ok = await ServiceNotifications.instance.notificationsAutorisees();
+
+  if (!context.mounted) return;
+
+  if (!ok) {
+    // Proposer d'aller dans les paramètres Android
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(EspacementsApp.rMd)),
+        title: const Text('Notifications désactivées'),
+        content: const Text(
+          'Pour recevoir les rappels d\'événements, autorisez les notifications ET les alarmes exactes dans les paramètres de l\'application.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              // Ouvre les paramètres de l'app
+              AppSettings.openAppSettings();
+            },
+            child: const Text('Ouvrir les paramètres'),
+          ),
+        ],
+      ),
+    );
+    return;
+  }
+
+  // 2. Envoyer une notification de test
+  await ServiceNotifications.instance.envoyerTest(
+    id: 999999,
+    titre: '🔔 Test RESEAUTAGE',
+    corps:
+        'Si vous voyez cette notification, les rappels fonctionnent !\n\nVous recevrez automatiquement des rappels progressifs pour vos événements : 2 jours, 1 jour, 1 heure, 30 min, 20 min, 15 min, 10 min, 5 min avant.',
+  );
+
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(
+      content: Text('📬 Notification test envoyée'),
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: CouleursApp.bleuNuit,
+    ),
+  );
+}
 
   void _showAPropos(BuildContext context) {
     showDialog(
