@@ -299,10 +299,16 @@ class _EcranAccueilState extends ConsumerState<EcranAccueil>
           const SizedBox(height: 8),
           Row(
             children: [
-              Text('PROCHAIN TEMPS FORT',
+              Expanded(
+                child: Text(
+                  'PROCHAIN TEMPS FORT',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TypographieApp.labelSm(CouleursApp.muted)
-                      .copyWith(letterSpacing: 1.5)),
-              const Spacer(),
+                      .copyWith(letterSpacing: 1.2),
+                ),
+              ),
+              const SizedBox(width: 8),
               if (events.length > 1) ...[
                 Container(
                   width: 6,
@@ -392,15 +398,22 @@ class _EcranAccueilState extends ConsumerState<EcranAccueil>
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: CouleursApp.vertElectrique,
-                  borderRadius: BorderRadius.circular(EspacementsApp.rXs),
-                ),
-                child: Text('NETWORKING · PRO',
+              Flexible(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: CouleursApp.vertElectrique,
+                    borderRadius: BorderRadius.circular(EspacementsApp.rXs),
+                  ),
+                  child: Text(
+                    'NETWORKING · PRO',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TypographieApp.labelSm(CouleursApp.onAccent)
-                        .copyWith(fontSize: 9)),
+                        .copyWith(fontSize: 9),
+                  ),
+                ),
               ),
               const Spacer(),
               Column(
@@ -549,10 +562,16 @@ class _EcranAccueilState extends ConsumerState<EcranAccueil>
         children: [
           Row(
             children: [
-              Text('MON RÉSEAU',
+              Expanded(
+                child: Text(
+                  'MON RÉSEAU',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TypographieApp.labelSm(CouleursApp.bleuNuit)
-                      .copyWith(letterSpacing: 1)),
-              const Spacer(),
+                      .copyWith(letterSpacing: 0.6),
+                ),
+              ),
+              const SizedBox(width: 4),
               const Icon(Icons.arrow_outward,
                   size: 16, color: CouleursApp.bleuNuit),
             ],
@@ -595,8 +614,15 @@ class _EcranAccueilState extends ConsumerState<EcranAccueil>
               else
                 const SizedBox(height: 24),
               const Spacer(),
-              Text('Explorer',
-                  style: TypographieApp.labelSm(CouleursApp.bleuNuit)),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  'Explorer',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TypographieApp.labelSm(CouleursApp.bleuNuit),
+                ),
+              ),
             ],
           ),
         ],
@@ -627,10 +653,16 @@ class _EcranAccueilState extends ConsumerState<EcranAccueil>
         children: [
           Row(
             children: [
-              Text('MON AGENDA',
+              Expanded(
+                child: Text(
+                  'MON AGENDA',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TypographieApp.labelSm(CouleursApp.bleuNuit)
-                      .copyWith(letterSpacing: 1)),
-              const Spacer(),
+                      .copyWith(letterSpacing: 0.6),
+                ),
+              ),
+              const SizedBox(width: 4),
               const Icon(Icons.calendar_month,
                   size: 16, color: CouleursApp.bleuNuit),
             ],
@@ -647,10 +679,24 @@ class _EcranAccueilState extends ConsumerState<EcranAccueil>
           const SizedBox(height: 8),
           Row(
             children: [
-              Text(moisStr, style: TypographieApp.monoSm(CouleursApp.muted)),
-              const Spacer(),
-              Text('Voir l\'agenda',
-                  style: TypographieApp.labelSm(CouleursApp.bleuNuit)),
+              Expanded(
+                child: Text(
+                  moisStr,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TypographieApp.monoSm(CouleursApp.muted),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  'Voir l\'agenda',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: TypographieApp.labelSm(CouleursApp.bleuNuit),
+                ),
+              ),
             ],
           ),
         ],
@@ -671,10 +717,24 @@ class _EcranAccueilState extends ConsumerState<EcranAccueil>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Mes mini-applications',
-                  style: TypographieApp.titleMd(CouleursApp.bleuNuit)),
-              Text('ACCÈS RAPIDE',
-                  style: TypographieApp.monoSm(CouleursApp.muted)),
+              Expanded(
+                child: Text(
+                  'Mes mini-applications',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TypographieApp.titleMd(CouleursApp.bleuNuit),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  'ACCÈS RAPIDE',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: TypographieApp.monoSm(CouleursApp.muted),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 12),

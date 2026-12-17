@@ -6,6 +6,7 @@ import '../../../noyau/navigation/routeur_app.dart';
 import '../../../noyau/theme/couleurs_app.dart';
 import '../../../noyau/theme/espacements_app.dart';
 import '../../../noyau/theme/typographie_app.dart';
+import '../../../noyau/services/preferences_app.dart';
 import '../../profil/controleurs/controleur_profil.dart';
 
 class EcranConnexion extends ConsumerStatefulWidget {
@@ -16,56 +17,15 @@ class EcranConnexion extends ConsumerStatefulWidget {
 }
 
 class _EcranConnexionState extends ConsumerState<EcranConnexion> {
-  final _emailCtrl = TextEditingController();
-  final _mdpCtrl = TextEditingController();
-  bool _obscureMdp = true;
   bool _chargement = false;
   String? _erreur;
 
-  @override
-  void dispose() {
-    _emailCtrl.dispose();
-    _mdpCtrl.dispose();
-    super.dispose();
-  }
-
-  bool _emailValide(String email) {
-    return RegExp(r'^[\w.-]+@[\w.-]+\.\w+$').hasMatch(email.trim());
-  }
-
   Future<void> _seConnecter() async {
-    setState(() => _erreur = null);
-
-    final email = _emailCtrl.text.trim();
-    final mdp = _mdpCtrl.text;
-
-    if (email.isEmpty || mdp.isEmpty) {
-      setState(() => _erreur = 'Renseignez votre email et mot de passe.');
-      return;
-    }
-    if (!_emailValide(email)) {
-      setState(() => _erreur = 'Format d\'email invalide.');
-      return;
-    }
-    if (mdp.length < 8) {
-      setState(() => _erreur = 'Le mot de passe doit faire au moins 8 caractères.');
-      return;
-    }
-
     setState(() => _chargement = true);
     try {
       final depot = ref.read(depotProfilProvider);
-      final existe = await depot.emailExiste(email);
-
-      if (!existe) {
-        setState(() {
-          _erreur = 'Aucun compte avec cet email. Créez-en un ci-dessous.';
-          _chargement = false;
-        });
-        return;
-      }
-
-      // ✅ Connexion réussie (offline-first : profil local existe)
+      await depot.obtenirOuCreerProfil();
+      await ref.read(preferencesAppProvider).marquerOnboardingVu();
       if (mounted) context.go(RouteurApp.profil);
     } catch (e) {
       if (mounted) {
@@ -176,7 +136,7 @@ class _EcranConnexionState extends ConsumerState<EcranConnexion> {
   // ───────────────────────────────────────────────
   Widget _titre() {
     return Text(
-      'Bon retour\nsur RESEAUTAGE.',
+      'Bienvenue sur\nRESEAUTAGE.',
       style: TypographieApp.displayLgMobile(CouleursApp.bleuNuit)
           .copyWith(height: 1.1),
     );
@@ -214,22 +174,12 @@ class _EcranConnexionState extends ConsumerState<EcranConnexion> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'ACCÈS AU COMPTE',
+              'ACCÈS LOCAL',
               style: TypographieApp.surTitre(CouleursApp.muted)
                   .copyWith(letterSpacing: 1.5, fontSize: 10),
             ),
             const SizedBox(height: 16),
-            _champ(
-              label: 'Email',
-              hint: 'gana.faye.demo@uadb.sn',
-              icone: Icons.mail_outline,
-              controller: _emailCtrl,
-              keyboard: TextInputType.emailAddress,
-            ),
-            const SizedBox(height: 12),
-            _champMdp(),
             if (_erreur != null) ...[
-              const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
@@ -256,115 +206,6 @@ class _EcranConnexionState extends ConsumerState<EcranConnexion> {
           ],
         ),
       ),
-    );
-  }
-
-  Widget _champ({
-    required String label,
-    required String hint,
-    required IconData icone,
-    required TextEditingController controller,
-    TextInputType keyboard = TextInputType.text,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label,
-            style: TypographieApp.labelSm(CouleursApp.bleuNuit)
-                .copyWith(fontSize: 11)),
-        const SizedBox(height: 6),
-        Container(
-          height: 44,
-          decoration: BoxDecoration(
-            color: CouleursApp.surfaceSubtle,
-            borderRadius: BorderRadius.circular(EspacementsApp.rXs),
-            border: Border.all(color: CouleursApp.outline),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
-            children: [
-              Icon(icone, size: 16, color: CouleursApp.grisBleute),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TextField(
-                  controller: controller,
-                  keyboardType: keyboard,
-                  style: TypographieApp.bodyMd(CouleursApp.bleuNuit),
-                  decoration: InputDecoration(
-                    hintText: hint,
-                    hintStyle: TypographieApp.bodyMd(CouleursApp.grisBleute),
-                    border: InputBorder.none,
-                    isDense: true,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _champMdp() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Text('Mot de passe',
-                style: TypographieApp.labelSm(CouleursApp.bleuNuit)
-                    .copyWith(fontSize: 11)),
-            const Spacer(),
-            Text('Oublié ?',
-                style: TypographieApp.labelSm(CouleursApp.muted).copyWith(
-                  fontSize: 10,
-                  decoration: TextDecoration.underline,
-                )),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Container(
-          height: 44,
-          decoration: BoxDecoration(
-            color: CouleursApp.surfaceSubtle,
-            borderRadius: BorderRadius.circular(EspacementsApp.rXs),
-            border: Border.all(color: CouleursApp.outline),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
-            children: [
-              const Icon(Icons.lock_outline,
-                  size: 16, color: CouleursApp.grisBleute),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TextField(
-                  controller: _mdpCtrl,
-                  obscureText: _obscureMdp,
-                  style: TypographieApp.bodyMd(CouleursApp.bleuNuit),
-                  decoration: InputDecoration(
-                    hintText: '••••••••',
-                    hintStyle: TypographieApp.bodyMd(CouleursApp.grisBleute),
-                    border: InputBorder.none,
-                    isDense: true,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-              ),
-              GestureDetector(
-                onTap: () => setState(() => _obscureMdp = !_obscureMdp),
-                child: Icon(
-                  _obscureMdp
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                  size: 16,
-                  color: CouleursApp.grisBleute,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 
@@ -406,7 +247,7 @@ class _EcranConnexionState extends ConsumerState<EcranConnexion> {
               : Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text('Se connecter',
+                    Text('Ouvrir mon profil',
                         style: TypographieApp.labelLg(CouleursApp.onAccent)
                             .copyWith(fontWeight: FontWeight.w700)),
                     const SizedBox(width: 6),
@@ -474,7 +315,7 @@ class _EcranConnexionState extends ConsumerState<EcranConnexion> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text('Pas encore de compte ?',
+          Text('Profil pas encore configuré ?',
               style: TypographieApp.labelMd(CouleursApp.muted)),
           const SizedBox(width: 4),
           TextButton(
@@ -485,7 +326,7 @@ class _EcranConnexionState extends ConsumerState<EcranConnexion> {
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               foregroundColor: CouleursApp.bleuNuit,
             ),
-            child: Text('Ouvrir un compte',
+            child: Text('Configurer',
                 style: TypographieApp.labelMd(CouleursApp.bleuNuit).copyWith(
                   fontWeight: FontWeight.w700,
                   decoration: TextDecoration.underline,

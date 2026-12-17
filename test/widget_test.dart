@@ -1,12 +1,23 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:reseautage/app.dart';
+import 'package:reseautage/noyau/services/preferences_app.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('Le splash RESEAUTAGE s’affiche au démarrage',
       (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final preferences = PreferencesApp(prefs);
+
     await tester.pumpWidget(
-      const ProviderScope(child: ReseautageApp()),
+      ProviderScope(
+        overrides: [
+          preferencesAppProvider.overrideWithValue(preferences),
+        ],
+        child: const ReseautageApp(),
+      ),
     );
     await tester.pump();
 

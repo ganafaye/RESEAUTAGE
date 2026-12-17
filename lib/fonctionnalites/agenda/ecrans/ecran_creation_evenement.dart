@@ -12,7 +12,8 @@ import '../../../noyau/theme/typographie_app.dart';
 import '../controleurs/controleur_agenda.dart';
 
 class EcranCreationEvenement extends ConsumerStatefulWidget {
-  const EcranCreationEvenement({super.key});
+  final DateTime? dateInitiale;
+  const EcranCreationEvenement({super.key, this.dateInitiale});
 
   @override
   ConsumerState<EcranCreationEvenement> createState() =>
@@ -30,6 +31,22 @@ class _EcranCreationEvenementState
   String _categorie = 'Professionnel';
   bool _rappelsActifs = true; // ✨ Switch rappels (activé par défaut)
   bool _chargement = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final initiale = widget.dateInitiale;
+    if (initiale != null) {
+      final debut = DateTime(
+        initiale.year,
+        initiale.month,
+        initiale.day,
+        9,
+      );
+      _dateDebut = debut;
+      _dateFin = debut.add(const Duration(hours: 2));
+    }
+  }
 
   @override
   void dispose() {

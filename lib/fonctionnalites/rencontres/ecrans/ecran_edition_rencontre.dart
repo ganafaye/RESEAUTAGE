@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:drift/drift.dart' as drift;
 
 import '../../../donnees/base_donnees.dart';
 import '../../../noyau/composants/avatar_cercle.dart';
@@ -10,6 +11,7 @@ import '../../../noyau/theme/couleurs_app.dart';
 import '../../../noyau/theme/espacements_app.dart';
 import '../../../noyau/theme/typographie_app.dart';
 import '../../contacts/controleurs/controleur_contacts.dart';
+import '../../agenda/controleurs/controleur_agenda.dart';
 import '../controleurs/controleur_rencontres.dart';
 
 class EcranEditionRencontre extends ConsumerStatefulWidget {
@@ -25,6 +27,7 @@ class _EcranEditionRencontreState
     extends ConsumerState<EcranEditionRencontre> {
   Rencontre? _rencontreOriginal;
   Contact? _contactAssocie;
+  Evenement? _evenementSelectionne;
 
   final _lieuCtrl = TextEditingController();
   final _sujetsCtrl = TextEditingController();
@@ -58,11 +61,18 @@ class _EcranEditionRencontreState
     final contact = await ref
         .read(depotContactProvider)
         .obtenirContact(rencontre.contactId);
+    Evenement? evenement;
+    if (rencontre.evenementId != null) {
+      evenement = await ref
+          .read(depotEvenementProvider)
+          .obtenirEvenement(rencontre.evenementId!);
+    }
 
     if (!mounted) return;
     setState(() {
       _rencontreOriginal = rencontre;
       _contactAssocie = contact;
+      _evenementSelectionne = evenement;
       _date = rencontre.dateHeure;
       _lieuCtrl.text = rencontre.lieu;
       _sujetsCtrl.text = rencontre.sujets;
@@ -121,6 +131,9 @@ class _EcranEditionRencontreState
 
     final misAJour = _rencontreOriginal!.copyWith(
       dateHeure: _date,
+      evenementId: _evenementSelectionne == null
+          ? const drift.Value<int?>(null)
+          : drift.Value<int?>(_evenementSelectionne!.id),
       lieu: _lieuCtrl.text.trim(),
       sujets: _sujetsCtrl.text.trim(),
       notes: _notesCtrl.text.trim(),
@@ -295,8 +308,15 @@ class _EcranEditionRencontreState
                 ),
               ),
               const SizedBox(height: 12),
-              _champ('Lieu / Événement', 'Forum UADB, SIPEN 2026...',
-                  _lieuCtrl),
+              _selecteurEvenement(),
+              const SizedBox(height: 12),
+              _champ(
+                _evenementSelectionne == null
+                    ? 'Lieu de la rencontre'
+                    : 'Lieu lié à l’événement',
+                'Forum UADB, SIPEN 2026...',
+                _lieuCtrl,
+              ),
             ]),
             _section('3. Sujets & notes', [
               _champ('Sujets abordés',
@@ -337,6 +357,56 @@ class _EcranEditionRencontreState
             ),
             const SizedBox(height: 40),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _selecteurEvenement() {
+    final evenementsAsync = ref.watch(listeEvenementsProvider);
+    return evenementsAsync.when(
+      loading: () => const LinearProgressIndicator(),
+      error: (e, _) => Text('Erreur : $e'),
+      data: (evenements) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: CouleursApp.surfaceCard,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: CouleursApp.outline),
+        ),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<Evenement?>(
+            value: _evenementSelectionne,
+            isExpanded: true,
+            hint: Text(
+              'Aucun événement',
+              style: TypographieApp.bodyMd(CouleursApp.grisBleute),
+            ),
+            items: [
+              const DropdownMenuItem<Evenement?>(
+                value: null,
+                child: Text('Aucun événement — saisie manuelle'),
+              ),
+              ...evenements.map(
+                (e) => DropdownMenuItem<Evenement?>(
+                  value: e,
+                  child: Text(
+                    '${e.titre}${e.lieu.isNotEmpty ? ' · ${e.lieu}' : ''}',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+            ],
+            onChanged: (e) {
+              setState(() {
+                _evenementSelectionne = e;
+                if (e != null) {
+                  _date = e.dateDebut;
+                  _lieuCtrl.text = e.lieu;
+                }
+              });
+            },
+          ),
         ),
       ),
     );

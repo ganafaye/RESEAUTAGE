@@ -32,7 +32,8 @@ class ServiceNotifications {
     }
 
     // 2. Config initiale
-    const android = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const android =
+        AndroidInitializationSettings('@drawable/ic_launcher_foreground');
     const ios = DarwinInitializationSettings(
       requestAlertPermission: true,
       requestBadgePermission: true,
@@ -107,6 +108,7 @@ class ServiceNotifications {
           android: AndroidNotificationDetails(
             _canalId,
             _canalNom,
+            icon: '@drawable/ic_launcher_foreground',
             channelDescription: _canalDescription,
             importance: Importance.max,
             priority: Priority.high,
@@ -140,6 +142,7 @@ class ServiceNotifications {
             android: AndroidNotificationDetails(
               _canalId,
               _canalNom,
+              icon: '@drawable/ic_launcher_foreground',
               channelDescription: _canalDescription,
               importance: Importance.max,
               priority: Priority.high,
@@ -194,6 +197,7 @@ class ServiceNotifications {
           android: AndroidNotificationDetails(
             _canalId,
             _canalNom,
+            icon: '@drawable/ic_launcher_foreground',
             channelDescription: _canalDescription,
             importance: Importance.max,
             priority: Priority.high,

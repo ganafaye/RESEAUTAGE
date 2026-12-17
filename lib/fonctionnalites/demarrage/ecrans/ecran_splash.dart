@@ -11,6 +11,7 @@ import '../../../noyau/services/preferences_app.dart';
 import '../../../noyau/theme/couleurs_app.dart';
 import '../../../noyau/theme/espacements_app.dart';
 import '../../../noyau/theme/typographie_app.dart';
+import '../../suivis/controleurs/controleur_suivis.dart';
 
 class EcranSplash extends ConsumerStatefulWidget {
   const EcranSplash({super.key});
@@ -31,6 +32,7 @@ class _EcranSplashState extends ConsumerState<EcranSplash> {
   Future<void> _initialiser() async {
     try {
       ref.read(baseDonneesProvider);
+      await synchroniserNotificationsSuivis(ref: ref);
       await Future.delayed(const Duration(milliseconds: 1600));
     } catch (_) {
       // Ignore les erreurs de préchauffage

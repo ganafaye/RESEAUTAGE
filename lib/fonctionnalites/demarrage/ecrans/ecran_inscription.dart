@@ -6,6 +6,7 @@ import '../../../noyau/navigation/routeur_app.dart';
 import '../../../noyau/theme/couleurs_app.dart';
 import '../../../noyau/theme/espacements_app.dart';
 import '../../../noyau/theme/typographie_app.dart';
+import '../../../noyau/services/preferences_app.dart';
 import '../../profil/controleurs/controleur_profil.dart';
 
 class EcranInscription extends ConsumerStatefulWidget {
@@ -20,8 +21,6 @@ class _EcranInscriptionState extends ConsumerState<EcranInscription> {
   final _titreCtrl = TextEditingController();
   final _orgCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
-  final _mdpCtrl = TextEditingController();
-  bool _obscureMdp = true;
   bool _chargement = false;
   String? _erreur;
 
@@ -31,7 +30,6 @@ class _EcranInscriptionState extends ConsumerState<EcranInscription> {
     _titreCtrl.dispose();
     _orgCtrl.dispose();
     _emailCtrl.dispose();
-    _mdpCtrl.dispose();
     super.dispose();
   }
 
@@ -46,11 +44,9 @@ class _EcranInscriptionState extends ConsumerState<EcranInscription> {
     final titre = _titreCtrl.text.trim();
     final org = _orgCtrl.text.trim();
     final email = _emailCtrl.text.trim();
-    final mdp = _mdpCtrl.text;
-
     // Validations
-    if (nom.isEmpty || email.isEmpty || mdp.isEmpty) {
-      setState(() => _erreur = 'Nom, email et mot de passe sont obligatoires.');
+    if (nom.isEmpty || email.isEmpty) {
+      setState(() => _erreur = 'Nom et email sont obligatoires.');
       return;
     }
     if (nom.length < 3) {
@@ -61,11 +57,6 @@ class _EcranInscriptionState extends ConsumerState<EcranInscription> {
       setState(() => _erreur = 'Format d\'email invalide.');
       return;
     }
-    if (mdp.length < 8) {
-      setState(() => _erreur = 'Le mot de passe doit faire au moins 8 caractères.');
-      return;
-    }
-
     setState(() => _chargement = true);
     try {
       final depot = ref.read(depotProfilProvider);
@@ -75,6 +66,7 @@ class _EcranInscriptionState extends ConsumerState<EcranInscription> {
         organisation: org.isEmpty ? 'Indépendant' : org,
         email: email,
       );
+      await ref.read(preferencesAppProvider).marquerOnboardingVu();
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -154,7 +146,7 @@ class _EcranInscriptionState extends ConsumerState<EcranInscription> {
             borderRadius: BorderRadius.circular(EspacementsApp.rXs),
             border: Border.all(color: CouleursApp.vertElectrique, width: 1),
           ),
-          child: Text('OUVERTURE DE COMPTE',
+          child: Text(          'CONFIGURATION DU PROFIL',
               style: TypographieApp.labelSm(CouleursApp.bleuNuit).copyWith(
                 letterSpacing: 1,
                 fontSize: 9,
@@ -178,7 +170,7 @@ class _EcranInscriptionState extends ConsumerState<EcranInscription> {
 
   Widget _titre() {
     return Text(
-      'Créer votre\nidentité RESEAUTAGE.',
+      'Configurer votre\nidentité RESEAUTAGE.',
       style: TypographieApp.displayLgMobile(CouleursApp.bleuNuit)
           .copyWith(height: 1.1),
     );
@@ -186,7 +178,7 @@ class _EcranInscriptionState extends ConsumerState<EcranInscription> {
 
   Widget _sousTitre() {
     return Text(
-      'Vos données sont enregistrées localement dès le départ et restent privées par défaut.',
+      'Vos données sont enregistrées localement sur cet appareil.',
       style: TypographieApp.bodyLg(CouleursApp.muted).copyWith(height: 1.4),
     );
   }
@@ -225,8 +217,6 @@ class _EcranInscriptionState extends ConsumerState<EcranInscription> {
             const SizedBox(height: 12),
             _champ('Email *', 'gana.faye@uadb.sn', _emailCtrl,
                 keyboard: TextInputType.emailAddress),
-            const SizedBox(height: 12),
-            _champMdp(),
             if (_erreur != null) ...[
               const SizedBox(height: 12),
               Container(
@@ -270,75 +260,41 @@ class _EcranInscriptionState extends ConsumerState<EcranInscription> {
         Text(label,
             style: TypographieApp.labelSm(CouleursApp.bleuNuit)
                 .copyWith(fontSize: 11)),
-        const SizedBox(height: 6),
-        Container(
-          height: 44,
-          decoration: BoxDecoration(
-            color: CouleursApp.surfaceSubtle,
-            borderRadius: BorderRadius.circular(EspacementsApp.rXs),
-            border: Border.all(color: CouleursApp.outline),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: TextField(
-            controller: controller,
-            keyboardType: keyboard,
-            style: TypographieApp.bodyMd(CouleursApp.bleuNuit),
-            decoration: InputDecoration(
-              hintText: hint,
-              hintStyle: TypographieApp.bodyMd(CouleursApp.grisBleute),
-              border: InputBorder.none,
-              isDense: true,
-              contentPadding: EdgeInsets.zero,
+        const SizedBox(height: 8),
+        TextField(
+          controller: controller,
+          keyboardType: keyboard,
+          textInputAction: TextInputAction.next,
+          style: TypographieApp.bodyMd(CouleursApp.bleuNuit),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: TypographieApp.bodyMd(CouleursApp.grisBleute),
+            filled: true,
+            fillColor: CouleursApp.surfaceCard,
+            isDense: false,
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(EspacementsApp.rSm),
+              borderSide: const BorderSide(
+                color: CouleursApp.outline,
+                width: 1,
+              ),
             ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _champMdp() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Mot de passe *',
-            style: TypographieApp.labelSm(CouleursApp.bleuNuit)
-                .copyWith(fontSize: 11)),
-        const SizedBox(height: 6),
-        Container(
-          height: 44,
-          decoration: BoxDecoration(
-            color: CouleursApp.surfaceSubtle,
-            borderRadius: BorderRadius.circular(EspacementsApp.rXs),
-            border: Border.all(color: CouleursApp.outline),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _mdpCtrl,
-                  obscureText: _obscureMdp,
-                  style: TypographieApp.bodyMd(CouleursApp.bleuNuit),
-                  decoration: InputDecoration(
-                    hintText: 'Minimum 8 caractères',
-                    hintStyle: TypographieApp.bodyMd(CouleursApp.grisBleute),
-                    border: InputBorder.none,
-                    isDense: true,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(EspacementsApp.rSm),
+              borderSide: const BorderSide(
+                color: CouleursApp.outline,
+                width: 1,
               ),
-              GestureDetector(
-                onTap: () => setState(() => _obscureMdp = !_obscureMdp),
-                child: Icon(
-                  _obscureMdp
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                  size: 16,
-                  color: CouleursApp.grisBleute,
-                ),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(EspacementsApp.rSm),
+              borderSide: const BorderSide(
+                color: CouleursApp.bleuNuit,
+                width: 1.5,
               ),
-            ],
+            ),
           ),
         ),
       ],
@@ -383,7 +339,7 @@ class _EcranInscriptionState extends ConsumerState<EcranInscription> {
               : Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text('Ouvrir mon compte',
+                    Text('Configurer mon profil',
                         style: TypographieApp.labelLg(CouleursApp.onAccent)
                             .copyWith(fontWeight: FontWeight.w700)),
                     const SizedBox(width: 6),
@@ -404,7 +360,7 @@ class _EcranInscriptionState extends ConsumerState<EcranInscription> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text('Déjà un compte ?',
+          Text('Profil déjà configuré ?',
               style: TypographieApp.labelMd(CouleursApp.muted)),
           const SizedBox(width: 4),
           TextButton(
@@ -415,7 +371,7 @@ class _EcranInscriptionState extends ConsumerState<EcranInscription> {
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               foregroundColor: CouleursApp.bleuNuit,
             ),
-            child: Text('Se connecter',
+            child: Text('Ouvrir',
                 style: TypographieApp.labelMd(CouleursApp.bleuNuit).copyWith(
                   fontWeight: FontWeight.w700,
                   decoration: TextDecoration.underline,

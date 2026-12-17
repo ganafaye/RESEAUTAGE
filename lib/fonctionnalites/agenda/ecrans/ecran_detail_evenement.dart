@@ -3,11 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../donnees/base_donnees.dart';
 import '../../../noyau/composants/badge_statut.dart';
 import '../../../noyau/navigation/routeur_app.dart';
 import '../../../noyau/theme/couleurs_app.dart';
 import '../../../noyau/theme/espacements_app.dart';
 import '../../../noyau/theme/typographie_app.dart';
+import '../../contacts/controleurs/controleur_contacts.dart';
+import '../../rencontres/controleurs/controleur_rencontres.dart';
 import '../controleurs/controleur_agenda.dart';
 
 class EcranDetailEvenement extends ConsumerWidget {
@@ -74,7 +77,7 @@ class EcranDetailEvenement extends ConsumerWidget {
                 const SizedBox(height: 12),
                 Text(event.titre, style: TypographieApp.headlineLg(CouleursApp.ivoire)),
                 const SizedBox(height: 4),
-                Text('$heureDebut — $heureFin', style: TypographieApp.bodySm(CouleursApp.ivoire.withOpacity(0.7))),
+                Text('$heureDebut — $heureFin', style: TypographieApp.bodySm(CouleursApp.ivoire.withValues(alpha: 0.7))),
                 if (event.lieu.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Row(
@@ -141,6 +144,7 @@ class EcranDetailEvenement extends ConsumerWidget {
 
   Widget _rencontresLiees(BuildContext context, WidgetRef ref) {
     final rencontresAsync = ref.watch(rencontresParEvenementProvider(evenementId));
+    final contactsAsync = ref.watch(listeContactsProvider);
     
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: EspacementsApp.pageMargin),
@@ -152,7 +156,18 @@ class EcranDetailEvenement extends ConsumerWidget {
             children: [
               Text('Rencontres liées', style: TypographieApp.titleMd(CouleursApp.bleuNuit)),
               TextButton.icon(
-                onPressed: () => context.go(RouteurApp.nouvelleRencontre),
+                onPressed: () async {
+                  final evenement = await ref
+                      .read(depotEvenementProvider)
+                      .obtenirEvenement(evenementId);
+                  if (evenement != null) {
+                    ref.read(evenementPreSelectionneProvider.notifier).state =
+                        evenement;
+                  }
+                  if (context.mounted) {
+                    context.go(RouteurApp.nouvelleRencontre);
+                  }
+                },
                 icon: const Icon(Icons.add, size: 14),
                 label: const Text('Ajouter'),
                 style: TextButton.styleFrom(foregroundColor: CouleursApp.muted),
@@ -172,18 +187,62 @@ class EcranDetailEvenement extends ConsumerWidget {
                 );
               }
               return Column(
-                children: rencontres.map((r) => Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: CouleursApp.surfaceCard, borderRadius: BorderRadius.circular(8), border: Border.all(color: CouleursApp.outline)),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.person_outline, size: 16, color: CouleursApp.bleuNuit),
-                      const SizedBox(width: 8),
-                      Text('Contact #${r.contactId}', style: TypographieApp.bodySm(CouleursApp.bleuNuit)),
-                    ],
-                  ),
-                )).toList(),
+                children: rencontres.map((r) {
+                  final contacts = contactsAsync.value ?? const [];
+                  Contact? contact;
+                  for (final c in contacts) {
+                    if (c.id == r.contactId) {
+                      contact = c;
+                      break;
+                    }
+                  }
+                  return GestureDetector(
+                    onTap: () => context.go(
+                      '${RouteurApp.detailContact}/${r.contactId}',
+                    ),
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: CouleursApp.surfaceCard,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: CouleursApp.outline),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.person_outline,
+                              size: 16, color: CouleursApp.bleuNuit),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  contact?.nomComplet ??
+                                      'Contact #${r.contactId}',
+                                  style: TypographieApp.bodySm(
+                                      CouleursApp.bleuNuit),
+                                ),
+                                if (contact != null &&
+                                    contact.profession.isNotEmpty)
+                                  Text(
+                                    contact.profession,
+                                    style: TypographieApp.labelSm(
+                                        CouleursApp.muted),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            DateFormat('dd/MM · HH:mm', 'fr_FR')
+                                .format(r.dateHeure),
+                            style: TypographieApp.labelSm(CouleursApp.muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
               );
             },
           ),
@@ -202,6 +261,9 @@ class EcranDetailEvenement extends ConsumerWidget {
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
           TextButton(
             onPressed: () async {
+              await ref
+                  .read(depotEvenementProvider)
+                  .dissocierRencontres(evenementId);
               await ref.read(depotEvenementProvider).supprimerEvenement(evenementId);
               if (context.mounted) {
                 Navigator.pop(ctx);

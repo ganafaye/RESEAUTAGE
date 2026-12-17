@@ -1,7 +1,9 @@
 import 'package:drift/drift.dart' as drift;
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:app_settings/app_settings.dart';
 
@@ -46,7 +48,7 @@ class EcranProfil extends ConsumerWidget {
                 children: [
                   _entete(context, ref),
                   const SizedBox(height: 16),
-                  _carteIdentite(context, profil),
+                  _carteIdentite(context, ref, profil),
                   const SizedBox(height: 24),
                   ressourcesAsync.when(
                     loading: () => const SizedBox.shrink(),
@@ -481,7 +483,8 @@ class EcranProfil extends ConsumerWidget {
   // ───────────────────────────────────────────────
   // CARTE IDENTITÉ
   // ───────────────────────────────────────────────
-  Widget _carteIdentite(BuildContext context, Profil profil) {
+  Widget _carteIdentite(
+      BuildContext context, WidgetRef ref, Profil profil) {
     return Container(
       padding: const EdgeInsets.all(EspacementsApp.gutterLg),
       decoration: BoxDecoration(
@@ -494,18 +497,32 @@ class EcranProfil extends ConsumerWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: CouleursApp.primaryContainer,
-                  borderRadius: BorderRadius.circular(EspacementsApp.rSm),
-                  border: Border.all(color: CouleursApp.ivoire, width: 1.5),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  _initiales(profil.nomComplet),
-                  style: TypographieApp.headlineMd(CouleursApp.ivoire),
+              GestureDetector(
+                onTap: () => _ouvrirEditionProfil(context, ref, profil),
+                child: Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: CouleursApp.primaryContainer,
+                    borderRadius: BorderRadius.circular(EspacementsApp.rSm),
+                    border:
+                        Border.all(color: CouleursApp.ivoire, width: 1.5),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: profil.avatarPath != null &&
+                          File(profil.avatarPath!).existsSync()
+                      ? Image.file(
+                          File(profil.avatarPath!),
+                          fit: BoxFit.cover,
+                        )
+                      : Align(
+                          alignment: Alignment.center,
+                          child: Text(
+                            _initiales(profil.nomComplet),
+                            style: TypographieApp.headlineMd(
+                                CouleursApp.ivoire),
+                          ),
+                        ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -548,33 +565,43 @@ class EcranProfil extends ConsumerWidget {
                   CouleursApp.ivoire.withValues(alpha: 0.75))
                   .copyWith(height: 1.5)),
           const SizedBox(height: 16),
-          SizedBox(
-            height: 44,
-            child: ElevatedButton(
-              onPressed: () => context.go(RouteurApp.profilQr),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: CouleursApp.accent,
-                foregroundColor: CouleursApp.onAccent,
-                minimumSize: const Size(0, 44),
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(EspacementsApp.rXs),
-                  side:
-                      const BorderSide(color: CouleursApp.bleuNuit, width: 1.5),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _ouvrirEditionProfil(context, ref, profil),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: CouleursApp.ivoire,
+                    side: const BorderSide(color: CouleursApp.ivoire),
+                    minimumSize: const Size(0, 44),
+                  ),
+                  icon: const Icon(Icons.edit_outlined, size: 17),
+                  label: const Text('Modifier'),
                 ),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.qr_code_2, size: 18),
-                  const SizedBox(width: 8),
-                  Text('Partager mon QR Code',
-                      style: TypographieApp.labelLg(CouleursApp.onAccent)
-                          .copyWith(fontWeight: FontWeight.w700)),
-                ],
+              const SizedBox(width: 10),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () => context.go(RouteurApp.profilQr),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: CouleursApp.accent,
+                    foregroundColor: CouleursApp.onAccent,
+                    minimumSize: const Size(0, 44),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.circular(EspacementsApp.rXs),
+                    ),
+                  ),
+                  icon: const Icon(Icons.qr_code_2, size: 18),
+                  label: Text(
+                    'Partager QR',
+                    style: TypographieApp.labelLg(CouleursApp.onAccent)
+                        .copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
         ],
       ),
@@ -584,6 +611,229 @@ class EcranProfil extends ConsumerWidget {
   // ───────────────────────────────────────────────
   // COMPÉTENCES
   // ───────────────────────────────────────────────
+  void _ouvrirEditionProfil(
+    BuildContext context,
+    WidgetRef ref,
+    Profil profil,
+  ) {
+    final nomCtrl = TextEditingController(text: profil.nomComplet);
+    final titreCtrl = TextEditingController(text: profil.titre);
+    final organisationCtrl =
+        TextEditingController(text: profil.organisation);
+    final emailCtrl = TextEditingController(text: profil.email);
+    final telephoneCtrl =
+        TextEditingController(text: profil.telephone);
+    final localisationCtrl =
+        TextEditingController(text: profil.localisation);
+    final bioCtrl = TextEditingController(text: profil.bio);
+    String? avatarPath = profil.avatarPath;
+    final picker = ImagePicker();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: CouleursApp.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.only(
+            left: EspacementsApp.pageMargin,
+            right: EspacementsApp.pageMargin,
+            top: 12,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: CouleursApp.outline,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Modifier mon profil',
+                    style: TypographieApp.headlineMd(CouleursApp.bleuNuit),
+                  ),
+                  const SizedBox(height: 16),
+                  Center(
+                    child: GestureDetector(
+                      onTap: () async {
+                        final image = await picker.pickImage(
+                          source: ImageSource.gallery,
+                          maxWidth: 1200,
+                          imageQuality: 88,
+                        );
+                        if (image != null) {
+                          setModalState(() => avatarPath = image.path);
+                        }
+                      },
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Container(
+                            width: 96,
+                            height: 96,
+                            decoration: BoxDecoration(
+                              color: CouleursApp.bleuNuit,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: CouleursApp.vertElectrique,
+                                width: 3,
+                              ),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: avatarPath != null &&
+                                    File(avatarPath!).existsSync()
+                                ? Image.file(
+                                    File(avatarPath!),
+                                    fit: BoxFit.cover,
+                                  )
+                                : Align(
+                                    alignment: Alignment.center,
+                                    child: Text(
+                                      _initiales(nomCtrl.text),
+                                      style: TypographieApp.headlineMd(
+                                        CouleursApp.ivoire,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                          Positioned(
+                            right: -2,
+                            bottom: -2,
+                            child: Container(
+                              width: 32,
+                              height: 32,
+                              decoration: const BoxDecoration(
+                                color: CouleursApp.vertElectrique,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.photo_camera_outlined,
+                                size: 17,
+                                color: CouleursApp.bleuNuit,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _champModal(
+                    label: 'Nom complet *',
+                    hint: 'Votre nom',
+                    controller: nomCtrl,
+                  ),
+                  const SizedBox(height: 12),
+                  _champModal(
+                    label: 'Titre professionnel',
+                    hint: 'Ex. Ingénieur logiciel',
+                    controller: titreCtrl,
+                  ),
+                  const SizedBox(height: 12),
+                  _champModal(
+                    label: 'Organisation',
+                    hint: 'Ex. Université ou entreprise',
+                    controller: organisationCtrl,
+                  ),
+                  const SizedBox(height: 12),
+                  _champModal(
+                    label: 'Email',
+                    hint: 'nom@domaine.com',
+                    controller: emailCtrl,
+                    keyboard: TextInputType.emailAddress,
+                  ),
+                  const SizedBox(height: 12),
+                  _champModal(
+                    label: 'Téléphone',
+                    hint: '+221 ...',
+                    controller: telephoneCtrl,
+                    keyboard: TextInputType.phone,
+                  ),
+                  const SizedBox(height: 12),
+                  _champModal(
+                    label: 'Localisation',
+                    hint: 'Ex. Dakar, Sénégal',
+                    controller: localisationCtrl,
+                  ),
+                  const SizedBox(height: 12),
+                  _champModal(
+                    label: 'Biographie',
+                    hint: 'Présentez-vous en quelques lignes',
+                    controller: bioCtrl,
+                    keyboard: TextInputType.multiline,
+                  ),
+                  const SizedBox(height: 24),
+                  SizedBox(
+                    height: 52,
+                    child: ElevatedButton(
+                      onPressed: () async {
+                        final nom = nomCtrl.text.trim();
+                        if (nom.isEmpty) {
+                          _snack(ctx, 'Le nom est obligatoire');
+                          return;
+                        }
+                        final email = emailCtrl.text.trim();
+                        if (email.isNotEmpty &&
+                            !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                .hasMatch(email)) {
+                          _snack(ctx, 'Adresse email invalide');
+                          return;
+                        }
+
+                        await ref.read(depotProfilProvider).mettreAJour(
+                              profil.copyWith(
+                                nomComplet: nom,
+                                titre: titreCtrl.text.trim(),
+                                organisation: organisationCtrl.text.trim(),
+                                email: email,
+                                telephone: telephoneCtrl.text.trim(),
+                                localisation: localisationCtrl.text.trim(),
+                                bio: bioCtrl.text.trim(),
+                                avatarPath: drift.Value(avatarPath),
+                                modifieLe: DateTime.now(),
+                              ),
+                            );
+
+                        if (ctx.mounted) {
+                          Navigator.pop(ctx);
+                          _snack(context, 'Profil mis à jour');
+                          ref.invalidate(profilActuelProvider);
+                        }
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: CouleursApp.accent,
+                        foregroundColor: CouleursApp.onAccent,
+                      ),
+                      child: Text(
+                        'Enregistrer le profil',
+                        style: TypographieApp.labelLg(CouleursApp.onAccent)
+                            .copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _sectionCompetences(BuildContext context, WidgetRef ref,
       Profil profil, List<Ressource> competences) {
     return Column(

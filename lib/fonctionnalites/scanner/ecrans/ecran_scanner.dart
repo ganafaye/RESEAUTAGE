@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../donnees/base_donnees.dart';
 import '../../../noyau/navigation/routeur_app.dart';
@@ -343,7 +344,7 @@ class _EcranScannerState extends ConsumerState<EcranScanner> {
 
   void _simulerScan(BuildContext context) {
     // Données fictives pour la démo
-    const simulation = '''{"app":"RESEAUTAGE","v":1,"mode":"local","n":"Moussa Sow","t":"Architecte Logiciel","o":"Dakar Innovation Hub","e":"moussa.sow@dih.sn","p":"+221 77 123 45 67"}''';
+    const simulation = '''{"app":"RESEAUTAGE","v":2,"mode":"local","n":"Moussa Sow","t":"Architecte Logiciel","o":"Dakar Innovation Hub","l":"Dakar, Sénégal","b":"Conception de plateformes numériques utiles.","e":"moussa.sow@dih.sn","p":"+221 77 123 45 67","links":{"linkedin":"https://linkedin.com/in/moussa-sow","github":"https://github.com/moussa-sow","portfolio":"https://moussa.dev"}}''';
     final resultat = parserQr(simulation);
     if (resultat != null) {
       _afficherValidation(resultat);
@@ -403,8 +404,37 @@ class _EcranScannerState extends ConsumerState<EcranScanner> {
             _ligneInfo('Nom', resultat.nomComplet),
             if (resultat.titre.isNotEmpty) _ligneInfo('Titre', resultat.titre),
             if (resultat.organisation.isNotEmpty) _ligneInfo('Organisation', resultat.organisation),
+            if (resultat.localisation.isNotEmpty) _ligneInfo('Localisation', resultat.localisation),
             if (resultat.email.isNotEmpty) _ligneInfo('Email', resultat.email),
             if (resultat.telephone.isNotEmpty) _ligneInfo('Téléphone', resultat.telephone),
+            if (resultat.bio.isNotEmpty) _ligneInfo('Bio', resultat.bio),
+            if (resultat.linkedin.isNotEmpty ||
+                resultat.github.isNotEmpty ||
+                resultat.portfolio.isNotEmpty)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (resultat.linkedin.isNotEmpty)
+                    _boutonLienScanner(
+                      'LinkedIn',
+                      Icons.business_center_outlined,
+                      resultat.linkedin,
+                    ),
+                  if (resultat.github.isNotEmpty)
+                    _boutonLienScanner(
+                      'GitHub',
+                      Icons.code,
+                      resultat.github,
+                    ),
+                  if (resultat.portfolio.isNotEmpty)
+                    _boutonLienScanner(
+                      'Portfolio',
+                      Icons.public,
+                      resultat.portfolio,
+                    ),
+                ],
+              ),
             const SizedBox(height: 24),
             SizedBox(
               height: 52,
@@ -434,6 +464,28 @@ class _EcranScannerState extends ConsumerState<EcranScanner> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _boutonLienScanner(
+    String label,
+    IconData icone,
+    String url,
+  ) {
+    return OutlinedButton.icon(
+      onPressed: () async {
+        final uri = Uri.tryParse(url);
+        if (uri != null && await canLaunchUrl(uri)) {
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+        }
+      },
+      icon: Icon(icone, size: 16),
+      label: Text(label),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: CouleursApp.bleuNuit,
+        side: const BorderSide(color: CouleursApp.outline),
+        visualDensity: VisualDensity.compact,
       ),
     );
   }
@@ -484,8 +536,13 @@ class _EcranScannerState extends ConsumerState<EcranScanner> {
       nomComplet: resultat.nomComplet,
       profession: drift.Value(resultat.titre),
       organisation: drift.Value(resultat.organisation),
+      domaine: drift.Value(resultat.localisation),
       email: drift.Value(resultat.email),
       telephone: drift.Value(resultat.telephone),
+      linkedin: drift.Value(resultat.linkedin),
+      github: drift.Value(resultat.github),
+      siteWeb: drift.Value(resultat.portfolio),
+      notes: drift.Value(resultat.bio),
       origine: const drift.Value('qr'),
     ));
 

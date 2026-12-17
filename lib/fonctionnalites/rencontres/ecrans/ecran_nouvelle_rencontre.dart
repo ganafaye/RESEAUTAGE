@@ -10,6 +10,7 @@ import '../../../noyau/theme/couleurs_app.dart';
 import '../../../noyau/theme/espacements_app.dart';
 import '../../../noyau/theme/typographie_app.dart';
 import '../../contacts/controleurs/controleur_contacts.dart';
+import '../../agenda/controleurs/controleur_agenda.dart';
 import '../controleurs/controleur_rencontres.dart';
 
 class EcranNouvelleRencontre extends ConsumerStatefulWidget {
@@ -23,6 +24,7 @@ class EcranNouvelleRencontre extends ConsumerStatefulWidget {
 class _EcranNouvelleRencontreState
     extends ConsumerState<EcranNouvelleRencontre> {
   Contact? _contactSelectionne;
+  Evenement? _evenementSelectionne;
   DateTime _date = DateTime.now();
   final _lieuCtrl = TextEditingController();
   final _sujetsCtrl = TextEditingController();
@@ -40,6 +42,16 @@ class _EcranNouvelleRencontreState
         setState(() => _contactSelectionne = preSelectionne);
         // Reset pour ne pas polluer les prochaines ouvertures
         ref.read(contactPreSelectionneProvider.notifier).state = null;
+      }
+      final evenementPreSelectionne =
+          ref.read(evenementPreSelectionneProvider);
+      if (evenementPreSelectionne != null) {
+        setState(() {
+          _evenementSelectionne = evenementPreSelectionne;
+          _date = evenementPreSelectionne.dateDebut;
+          _lieuCtrl.text = evenementPreSelectionne.lieu;
+        });
+        ref.read(evenementPreSelectionneProvider.notifier).state = null;
       }
     });
   }
@@ -98,6 +110,7 @@ class _EcranNouvelleRencontreState
     await depot.ajouterRencontre(RencontresCompanion.insert(
       contactId: _contactSelectionne!.id,
       dateHeure: _date,
+      evenementId: drift.Value(_evenementSelectionne?.id),
       lieu: drift.Value(_lieuCtrl.text.trim()),
       sujets: drift.Value(_sujetsCtrl.text.trim()),
       notes: drift.Value(_notesCtrl.text.trim()),
@@ -110,6 +123,7 @@ class _EcranNouvelleRencontreState
   @override
   Widget build(BuildContext context) {
     final contactsAsync = ref.watch(listeContactsProvider);
+    final evenementsAsync = ref.watch(listeEvenementsProvider);
 
     return Scaffold(
       backgroundColor: CouleursApp.surface,
@@ -192,7 +206,60 @@ class _EcranNouvelleRencontreState
                 ),
               ),
               const SizedBox(height: 12),
-              _champ('Lieu / Événement', 'Forum UADB, SIPEN 2026...', _lieuCtrl),
+              evenementsAsync.when(
+                loading: () => const LinearProgressIndicator(),
+                error: (e, _) => Text('Erreur : $e'),
+                data: (evenements) => Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: CouleursApp.surfaceCard,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: CouleursApp.outline),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<Evenement?>(
+                      value: _evenementSelectionne,
+                      isExpanded: true,
+                      hint: Text(
+                        'Aucun événement',
+                        style: TypographieApp.bodyMd(CouleursApp.grisBleute),
+                      ),
+                      items: [
+                        const DropdownMenuItem<Evenement?>(
+                          value: null,
+                          child: Text('Aucun événement — saisie manuelle'),
+                        ),
+                        ...evenements.map(
+                          (e) => DropdownMenuItem<Evenement?>(
+                            value: e,
+                            child: Text(
+                              '${e.titre}${e.lieu.isNotEmpty ? ' · ${e.lieu}' : ''}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ],
+                      onChanged: (e) {
+                        setState(() {
+                          _evenementSelectionne = e;
+                          if (e != null) {
+                            _date = e.dateDebut;
+                            _lieuCtrl.text = e.lieu;
+                          }
+                        });
+                      },
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              _champ(
+                _evenementSelectionne == null
+                    ? 'Lieu de la rencontre'
+                    : 'Lieu lié à l’événement',
+                'Forum UADB, SIPEN 2026...',
+                _lieuCtrl,
+              ),
             ]),
             _section('3. Sujets & notes', [
               _champ('Sujets abordés', 'Flutter & IA, architecture logicielle...',

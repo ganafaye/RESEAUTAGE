@@ -127,7 +127,11 @@ class RouteurApp {
           GoRoute(path: agenda, builder: (_, __) => const EcranAgenda()),
           GoRoute(
             path: agendaNouveau,
-            builder: (_, __) => const EcranCreationEvenement(),
+            builder: (context, state) => EcranCreationEvenement(
+              dateInitiale: state.extra is DateTime
+                  ? state.extra as DateTime
+                  : null,
+            ),
           ),
           // ✨ NOUVEAU : Édition événement (AVANT le détail pour priorité)
           GoRoute(

@@ -87,3 +87,6 @@ final filtreRencontresProvider = StateProvider<int>((ref) => 0);
 
 /// Contact pré-sélectionné quand on ouvre "+ Rencontre" depuis une fiche contact.
 final contactPreSelectionneProvider = StateProvider<Contact?>((ref) => null);
+
+/// Événement pré-sélectionné quand on ouvre "+ Rencontre" depuis l'agenda.
+final evenementPreSelectionneProvider = StateProvider<Evenement?>((ref) => null);

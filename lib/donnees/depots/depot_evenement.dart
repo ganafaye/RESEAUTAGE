@@ -68,6 +68,14 @@ class DepotEvenement {
     return (_base.delete(_base.evenements)..where((t) => t.id.equals(id))).go();
   }
 
+  /// Dissocie les rencontres liées avant la suppression de l'événement.
+  /// Les rencontres et leur lieu sont conservés.
+  Future<void> dissocierRencontres(int evenementId) {
+    return (_base.update(_base.rencontres)
+          ..where((t) => t.evenementId.equals(evenementId)))
+        .write(const RencontresCompanion(evenementId: Value<int?>(null)));
+  }
+
   // ───────────────────────────────────────────────
   // CRUD RAPPELS
   // ───────────────────────────────────────────────

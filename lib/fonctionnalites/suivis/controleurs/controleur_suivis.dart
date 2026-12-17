@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart' show Value;
+import 'package:drift/drift.dart' show Value, innerJoin;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../donnees/base_donnees.dart';
@@ -119,4 +119,40 @@ Future<void> changerStatutSuiviAvecNotif({
     echeance: suivi.echeance,
     estFait: nouveauStatut == 'fait',
   );
+}
+
+/// Reprogramme les notifications des suivis actifs au démarrage.
+///
+/// Utile après un redémarrage Android ou lorsque des suivis ont été créés
+/// avant une mise à jour de l'application.
+Future<int> synchroniserNotificationsSuivis({
+  required WidgetRef ref,
+}) async {
+  final base = ref.read(baseDonneesProvider);
+  final rows = await base.select(base.suivis).join([
+    innerJoin(
+      base.contacts,
+      base.contacts.id.equalsExp(base.suivis.contactId),
+    ),
+  ]).get();
+
+  int programmees = 0;
+  for (final row in rows) {
+    final suivi = row.readTable(base.suivis);
+    final contact = row.readTable(base.contacts);
+    final estFait = suivi.statut == 'fait';
+
+    await ServiceNotifications.instance.annuler(suivi.id);
+    if (estFait || suivi.echeance == null) continue;
+    if (suivi.echeance!.isBefore(DateTime.now())) continue;
+
+    final ok = await ServiceNotifications.instance.planifier(
+      id: suivi.id,
+      titre: '🔔 Suivi à effectuer',
+      corps: '${suivi.libelle} · ${contact.nomComplet}',
+      quand: suivi.echeance!,
+    );
+    if (ok) programmees++;
+  }
+  return programmees;
 }
